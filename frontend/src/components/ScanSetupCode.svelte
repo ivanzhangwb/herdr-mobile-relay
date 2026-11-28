@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onDestroy, tick } from 'svelte';
   import { isIosBrowserTab } from '$lib/config';
   import { securityState } from '$lib/security';
@@ -47,7 +48,7 @@
       loadFailures += 1;
       if (!wanted()) return;
       cancel();
-      relayStore.showToast(error instanceof AppReloadHeld ? error.message : 'The scanner could not be loaded. Check the connection and try again.', true);
+      relayStore.showToast(error instanceof AppReloadHeld ? error.format($t) : $t('The scanner could not be loaded. Check the connection and try again.'), true);
     }
   }
 </script>
@@ -56,6 +57,6 @@
 <svelte:window onpagehide={cancel} />
 
 {#if !isIosBrowserTab(navigator.standalone, navigator.userAgent, navigator.maxTouchPoints)}
-  <button type="button" class="button button-secondary" onclick={scan}>Scan QR Code</button>
+  <button type="button" class="button button-secondary" onclick={scan}>{$t('Scan QR Code')}</button>
   {#if request && Scanner}<Scanner bind:open={() => Boolean(request), setOpen} />{/if}
 {/if}

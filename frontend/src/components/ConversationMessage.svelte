@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import ToolPayload from '$components/ToolPayload.svelte';
   import ConversationToolCard from '$components/ConversationToolCard.svelte';
   import { fenceLanguage, fitsSyntaxBudget, loadCodeColours, type LoadSyntax } from '$lib/code-reading';
@@ -97,39 +98,39 @@
 {/if}
 
 {#if tools.length}
-  <div class="conversation-tools" aria-label="Tool activity">
+  <div class="conversation-tools" aria-label={$t('Tool activity')}>
     {#each tools as tool, index (`${tool.id || tool.name}:${index}`)}
       {@const asked = tool.name === 'AskUserQuestion' && tool.input ? parseAskUserQuestion(tool.input, tool.error ? '' : tool.output) : null}
       {#if asked}
         {@const waiting = !tool.output && !tool.error}
-        <section class="conversation-ask" class:error={tool.error} aria-label="Question from the agent">
+        <section class="conversation-ask" class:error={tool.error} aria-label={$t('Question from the agent')}>
           {#each asked as item, itemIndex (itemIndex)}
             <section class="conversation-question">
-              {#if item.header || item.multiSelect}<h4>{item.header ? `${item.header}${item.multiSelect ? ' · multiple choice' : ''}` : 'Multiple choice'}</h4>{/if}
+              {#if item.header || item.multiSelect}<h4>{item.header ? item.multiSelect ? $t('{header} · multiple choice', { header: item.header }) : item.header : $t('Multiple choice')}</h4>{/if}
               <p><strong>{item.question}</strong></p>
               {#if item.options.length && !(waiting && awaiting === 'below')}
                 <ul role="list">
                   {#each item.options as option, optionIndex (optionIndex)}
                     {@const chosen = isChosenOption(item, option.label)}
-                    <li class:chosen><span>{option.label}</span>{#if chosen}<span class="sr-only"> (selected)</span>{/if}{#if option.description}<small>{option.description}</small>{/if}</li>
+                    <li class:chosen><span>{option.label}</span>{#if chosen}<span class="sr-only">{$t(' (selected)')}</span>{/if}{#if option.description}<small>{option.description}</small>{/if}</li>
                   {/each}
                 </ul>
               {/if}
-              {#if item.answer !== undefined}<p class="conversation-answer">Answered: {item.answer}</p>{/if}
+              {#if item.answer !== undefined}<p class="conversation-answer">{$t('Answered: {answer}', { answer: item.answer })}</p>{/if}
             </section>
           {/each}
           {#if asked.every((item) => item.answer !== undefined)}
             <!-- answers already shown beside their options -->
           {:else if tool.output}
-            <ToolPayload label={tool.error ? 'Error' : 'Reply'} raw={tool.output} />
+            <ToolPayload label={tool.error ? $t('Error') : $t('Reply')} raw={tool.output} />
           {:else if waiting && awaiting === 'below'}
-            <p role="status">Waiting for your answer below.</p>
+            <p role="status">{$t('Waiting for your answer below.')}</p>
           {:else if waiting && awaiting === 'elsewhere'}
-            <p role="status">Waiting for an answer.</p>
+            <p role="status">{$t('Waiting for an answer.')}</p>
           {:else}
-            <p>No answer was recorded in this session log.</p>
+            <p>{$t('No answer was recorded in this session log.')}</p>
           {/if}
-          {#if tool.truncated}<p>Tool detail was truncated by the relay.</p>{/if}
+          {#if tool.truncated}<p>{$t('Tool detail was truncated by the relay.')}</p>{/if}
         </section>
       {:else}
         <ConversationToolCard {tool} diff={showDiffs ? tool.diff : undefined} {viewState} {provisional} {loadSyntax} cardKey={`${tool.id || tool.name}:${index}`} />

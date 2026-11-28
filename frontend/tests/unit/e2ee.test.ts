@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { base64UrlDecode, base64UrlEncode } from '$lib/base64url';
 import type { RelayDeviceAuthentication } from '$lib/device-auth';
 import { createE2EEClientHandshake, E2EESession, type E2EEClientHello } from '$lib/e2ee';
+import { setLocale } from '$lib/i18n';
 import { authenticationBinding, concatenate, createServer, encryptServerFinish, frameAAD, frameNonce } from '../support/e2ee-server';
 
 const encoder = new TextEncoder();
@@ -134,6 +135,15 @@ describe('relay end-to-end encryption v2', () => {
       role: 'controller',
       locale: 'en',
     }))).rejects.toThrow(/unexpectedly replaced/);
+  });
+
+  it('sends the UI locale on pairing and on the next authenticated connection', async () => {
+    await setLocale('zh-CN');
+    const pairing = await createE2EEClientHandshake(invitation);
+    expect(pairing.hello.locale).toBe('zh-CN');
+    await setLocale('en');
+    const reconnect = await createE2EEClientHandshake(credential);
+    expect(reconnect.hello.locale).toBe('en');
   });
 
   it('rejects secrets that are not exactly 32 decoded bytes', async () => {

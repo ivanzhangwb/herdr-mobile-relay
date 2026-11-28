@@ -1,13 +1,15 @@
 import { get } from 'svelte/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_ASSET_VERSION, APP_BUILD_ID, APP_VERSION } from '$lib/config';
+import { setLocale, t } from '$lib/i18n';
 import { clearPromptDraft, savePromptDraft } from '$lib/prompt-drafts';
 import { guardReload, holdReloadsWhileSending } from '$lib/reload-guard';
 import { terminalInputDelivery } from '$lib/terminal-input-delivery.svelte';
-import type { Agent } from '$lib/types';
+import type { Agent, RelayConnectionView } from '$lib/types';
 import {
   AppReloadHeld,
   acknowledgePhoneUpdate,
+  appProgress,
   appUpdateAvailable,
   beginUpdateProgress,
   appUpdateStatus,
@@ -30,10 +32,13 @@ import {
   phoneTargetMatchesCurrent,
   rememberPendingRelayUpdate,
   relayNeedsManualBootstrap,
+  relayProgress,
+  relayUpdateMeta,
   reloadHeldMessage,
   reloadUpdatedSameOriginApp,
   semverTuple,
   restoreUpdateProgress,
+  safeUpdateAction,
   setPhoneUpdateError,
   setPhoneUpdateTarget,
   setUpdateProgressError,
@@ -49,6 +54,47 @@ describe('release updates', () => {
     delete document.documentElement.dataset.herdrLoadTimedOut;
     delete document.documentElement.dataset.herdrCssReady;
     vi.restoreAllMocks();
+  });
+
+  it('localizes update descriptions and progress without translating relay names or diagnostics', async () => {
+    const version = '9.8.7';
+    const relay = { id: 'relay-localized', label: 'Update failed {version}', url: 'https://relay.example', token: '' };
+    const connection = {
+      relay,
+      status: 'connected',
+      capabilities: ['self_update'],
+      update: normalizeRelayUpdate({ state: 'available', available_version: version, target_revision: 'fixture-revision', can_install: true }),
+      appDeploy: normalizeAppDeployment(null),
+    } as RelayConnectionView;
+    const status = { ...get(appUpdateStatus), state: 'current' as const };
+    const rows = [{ relay, connection }];
+    beginUpdateProgress(version, [relay.id], '');
+    const plan = get(updateProgressPlan)!;
+    expect(safeUpdateAction(status, false, undefined, rows, new Set())?.description)
+      .toBe('Update Update failed {version} first, then continue safely with each remaining relay.');
+    expect(relayProgress(plan, relay.id, relay, connection, Date.now())).toMatchObject({
+      label: 'Ready for v9.8.7', detail: 'Start this relay when the current relay is ready.',
+    });
+
+    await setLocale('zh-CN');
+    try {
+      const translate = get(t);
+      expect(safeUpdateAction(status, false, undefined, rows, new Set(), translate)?.description)
+        .toBe('先更新 Update failed {version}，然后安全地逐个更新其余中继。');
+      expect(relayUpdateMeta(connection, translate).label).toBe('有可用更新 v9.8.7');
+      expect(relayProgress(plan, relay.id, relay, connection, Date.now(), translate)).toMatchObject({
+        label: '已就绪，可更新至 v9.8.7', detail: '当前中继就绪后，开始更新此中继。',
+      });
+
+      const diagnostic = 'The relay reported an update failure.';
+      connection.update = normalizeRelayUpdate({ state: 'failed', error: diagnostic });
+      expect(relayUpdateMeta(connection, translate)).toMatchObject({ label: '更新操作失败', detail: diagnostic });
+      expect(relayProgress(plan, relay.id, relay, connection, Date.now(), translate)).toMatchObject({ label: '更新失败', detail: diagnostic });
+      connection.update = normalizeRelayUpdate({ state: 'failed' });
+      expect(relayProgress(plan, relay.id, relay, connection, Date.now(), translate).detail).toBe('中继报告更新失败。');
+    } finally {
+      await setLocale('en');
+    }
   });
 
   it('uses deployed assets only for the requested deployed version', () => {
@@ -611,6 +657,22 @@ describe('release updates', () => {
         expect(get(updateProgressPlan)).toMatchObject({ phoneState: 'failed', phoneError: expect.stringContaining('A draft is not saved on this phone') });
         expect(reloadHeldMessage()).toContain('A draft is not saved on this phone');
         release();
+
+        restoreUpdateProgress();
+        await setLocale('zh-CN');
+        try {
+          const translate = get(t);
+          const expected = '新版应用已就绪，暂未自动加载。草稿尚未保存在此手机上，加载应用更新会丢弃它。准备好后，请在设置中选择「加载更新」。';
+          expect(reloadHeldMessage(translate)).toBe(expected);
+          expect(appProgress(get(updateProgressPlan), new Map(), get(appUpdateStatus), translate)).toMatchObject({
+            label: '手机应用加载失败', detail: expected,
+          });
+          const diagnostic = 'The new bundle did not acknowledge its expected build identity.';
+          setPhoneUpdateError(new Error(diagnostic));
+          expect(appProgress(get(updateProgressPlan), new Map(), get(appUpdateStatus), translate)?.detail).toBe(diagnostic);
+        } finally {
+          await setLocale('en');
+        }
       });
     });
 

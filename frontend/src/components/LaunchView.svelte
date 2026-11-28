@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '$lib/i18n';
   import { onDestroy, untrack } from 'svelte';
   import { createDirectoryLoader } from '$lib/directory-loader';
   import DirectoryPicker from '$components/DirectoryPicker.svelte';
@@ -30,7 +31,7 @@
   let name = $state('');
   let prompt = $state('');
   let directoryOpen = $state(false);
-  let status = $state('');
+  let status = $state<string | Error>('');
   let error = $state(false);
   let submitting = $state(false);
   let activeLaunch = $state.raw<{ relayId: string; controller: AbortController } | null>(null);
@@ -52,6 +53,7 @@
     const connection = $connections.get(relay.id);
     return connection?.status === 'connected' && connection.inventory.state !== 'ready';
   }));
+  const relayNames = $derived(new Intl.ListFormat($locale, { style: 'short', type: 'unit' }));
   const connection = $derived($connections.get(relayId));
   // The relay refuses the home folder itself; only a project folder below it can run an agent.
   // Only the listing of the selected folder counts: a failed reload keeps an older listing.
@@ -85,10 +87,10 @@
   // and leave the option values alone, so the payload stays a plain
   // "empty means omit" check.
   function hermesProfileLabel(name: string): string {
-    if (name === '') return 'Use my usual setup';
+    if (name === '') return $t('Use my usual setup');
     // Hermes lets the user give the root profile a display name, so the id
     // stays visible for anyone who knows it by `default`.
-    if (name === 'default') return 'Main profile (default)';
+    if (name === 'default') return $t('Main profile (default)');
     return name;
   }
 
@@ -188,14 +190,14 @@
       error = Boolean(warning);
       prompt = '';
       name = '';
-      relayStore.showToast(status, error);
+      relayStore.showToast(warning || $t(launchConfirmed), error);
       relayStore.requestAgents();
       replaceView({ view: 'agents' });
     } catch (caught) {
       if (activeLaunch !== launch) return;
-      status = launchError(caught as Error);
+      status = caught as Error;
       error = true;
-      relayStore.showToast(status, true);
+      relayStore.showToast(launchError(status, $t), true);
     } finally {
       if (activeLaunch === launch) {
         activeLaunch = null;
@@ -206,39 +208,41 @@
 </script>
 
 <main class="page launch-page" aria-labelledby="launch-title">
-  <h2 id="launch-title">Start Agent</h2>
+  <h2 id="launch-title">{$t('Start Agent')}</h2>
   <Card>
     <form class="form-stack" onfocusin={closeDirectoryForOtherField} onsubmit={submit}>
-      <label for="launch-relay">Computer</label>
+      <label for="launch-relay">{$t('Computer')}</label>
       <select id="launch-relay" bind:value={relayId} onchange={() => { requestedRelayPending = false; }} required>
-        {#if !connectedRelays.length}<option value="">No ready relays</option>{/if}
+        {#if !connectedRelays.length}<option value="">{$t('No ready relays')}</option>{/if}
         {#each connectedRelays as relay (relay.id)}<option value={relay.id}>{relay.label}</option>{/each}
       </select>
       {#if unavailableRelays.length}
-        <p class="warning" role="status">Agent inventory is unavailable on {unavailableRelays.map((relay) => relay.label).join(', ')}.</p>
+        <p class="warning" role="status">{$t('Agent inventory is unavailable on {computers}.', { computers: relayNames.format(unavailableRelays.map((relay) => relay.label)) })}</p>
       {/if}
-      {#if readOnly}<p class="warning" role="status">This paired device has read-only access to the selected relay.</p>{/if}
+      {#if readOnly}<p class="warning" role="status">{$t('This paired device has read-only access to the selected relay.')}</p>{/if}
       {#if targetWorkspace}
-        <p class="hint">New tab in workspace <strong>{targetWorkspace.label}</strong>.{launchWorkspaceSuffix}</p>
+        {@const [before, after] = $t('New tab in workspace {workspace}.').split('{workspace}')}
+        <p class="hint">{before}<strong>{targetWorkspace.label}</strong>{after}{$t(launchWorkspaceSuffix)}</p>
       {/if}
 
-      <label for="launch-profile">Agent</label>
+      <label for="launch-profile">{$t('Agent')}</label>
       <select id="launch-profile" bind:value={profileId} onchange={updateName} required>
-        {#if !profiles.length}<option value="">No agent profiles available</option>{/if}
+        {#if !profiles.length}<option value="">{$t('No agent profiles available')}</option>{/if}
         {#each profiles as profile (profile.id)}<option value={profile.id}>{profile.label || profile.id}</option>{/each}
       </select>
 
       {#if isHermes}
-        <label for="launch-hermes-profile">Hermes profile</label>
+        {@const [before, after] = $t('Leave it on “Use my usual setup” and Hermes starts the profile it uses on your desktop, as set by {command}. Pick a profile only if this agent should run somewhere else.').split('{command}')}
+        <label for="launch-hermes-profile">{$t('Hermes profile')}</label>
         <select id="launch-hermes-profile" bind:value={hermesProfile}>
           {#each hermesProfiles as p (p)}
             <option value={p}>{hermesProfileLabel(p)}</option>
           {/each}
         </select>
-        <p class="hint">Leave it on “Use my usual setup” and Hermes starts the profile it uses on your desktop, as set by <code>hermes profile use</code>. Pick a profile only if this agent should run somewhere else.</p>
+        <p class="hint">{before}<code>hermes profile use</code>{after}</p>
       {/if}
 
-      <span id="launch-cwd-label" class="field-label">Working Directory</span>
+      <span id="launch-cwd-label" class="field-label">{$t('Working Directory')}</span>
       <DirectoryPicker
         labelId="launch-cwd-label"
         bind:element={directoryBrowser}
@@ -247,25 +251,25 @@
         listId="launch-directory-list"
         bind:open={directoryOpen}
         onselect={directoryLoader.load}
-        notice={!connection?.capabilities.includes('directory_browser') ? launchDirectoryUnavailable : ''}
-        emptyNotice="This folder has no subdirectories. It remains selected."
+        notice={!connection?.capabilities.includes('directory_browser') ? $t(launchDirectoryUnavailable) : ''}
+        emptyNotice={$t('This folder has no subdirectories. It remains selected.')}
       />
       {#if atHome}
-        <p id="launch-cwd-hint" class="hint" role="status">Agents cannot start in the home folder itself. Tap the folder above to pick a project folder.</p>
+        <p id="launch-cwd-hint" class="hint" role="status">{$t('Agents cannot start in the home folder itself. Tap the folder above to pick a project folder.')}</p>
       {:else}
-        <p class="hint">The folder shown above is selected. Tap it to browse; use ↑ or Parent folder to go back.</p>
+        <p class="hint">{$t('The folder shown above is selected. Tap it to browse; use ↑ or Parent folder to go back.')}</p>
       {/if}
 
-      <label for="launch-name">Name</label>
-      <input id="launch-name" bind:value={name} required maxlength="32" pattern={'[a-z][a-z0-9_-]{0,31}'} title="Start with a lowercase letter; use lowercase letters, numbers, underscores, or dashes." placeholder="project-codex" autocomplete="off" />
+      <label for="launch-name">{$t('Name')}</label>
+      <input id="launch-name" bind:value={name} required maxlength="32" pattern={'[a-z][a-z0-9_-]{0,31}'} title={$t('Start with a lowercase letter; use lowercase letters, numbers, underscores, or dashes.')} placeholder="project-codex" autocomplete="off" />
 
-      <label for="launch-prompt">Initial task <span class="optional">(optional)</span></label>
-      <textarea id="launch-prompt" bind:value={prompt} maxlength="100000" placeholder="Describe the task to start…"></textarea>
-      <p class="hint">{launchTaskHint}</p>
-      <Button type="submit" aria-describedby={atHome ? 'launch-cwd-hint' : undefined} disabled={submitting || readOnly || atHome || connection?.directoryLoading || directoryRelayId !== relayId || !relayId || !profileId || !cwd || !name}>Start Agent</Button>
+      <label for="launch-prompt">{$t('Initial task')} <span class="optional">{$t('(optional)')}</span></label>
+      <textarea id="launch-prompt" bind:value={prompt} maxlength="100000" placeholder={$t('Describe the task to start…')}></textarea>
+      <p class="hint">{$t(launchTaskHint)}</p>
+      <Button type="submit" aria-describedby={atHome ? 'launch-cwd-hint' : undefined} disabled={submitting || readOnly || atHome || connection?.directoryLoading || directoryRelayId !== relayId || !relayId || !profileId || !cwd || !name}>{$t('Start Agent')}</Button>
       {#if status}
-        <p class:error class="form-status" role="status">{status}</p>
-        <Button type="button" variant="secondary" onclick={viewAgents}>View agents</Button>
+        <p class:error class="form-status" role="status">{typeof status === 'string' ? $t(status) : launchError(status, $t)}</p>
+        <Button type="button" variant="secondary" onclick={viewAgents}>{$t('View agents')}</Button>
       {/if}
     </form>
   </Card>

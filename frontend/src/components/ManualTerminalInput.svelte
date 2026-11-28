@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Button from '$components/ui/Button.svelte';
   import { relayStore } from '$lib/store';
@@ -30,6 +31,7 @@
   });
   let text = $state('');
   let feedback = $state('');
+  let deliveryDetail = $state('');
   let mounted = true;
   const masked = $derived(frame?.noEcho !== false);
   const piDelivery = $derived(piPromptDelivery(agent));
@@ -76,8 +78,9 @@
       if (!unconfirmed) {
         if (!enter && text === submitted) text = '';
         const message = keyResultMessage?.(result);
+        deliveryDetail = message ? ` ${message}` : '';
         feedback = enter
-          ? `Enter delivered.${message ? ` ${message}` : ''}`
+          ? 'Enter delivered.{detail}'
           : 'Text delivered; Enter not sent.';
       }
     } catch (error) {
@@ -89,31 +92,31 @@
   }
 </script>
 
-<section hidden={!active} aria-label="Keyboard">
-  <p id="terminal-input-effect" class="hint">Writes to the terminal’s currently focused control. Characters may act as hotkeys or filters, including in approval menus. Focus can change on the computer. Nothing here is saved on this phone.</p>
+<section hidden={!active} aria-label={$t('Keyboard')}>
+  <p id="terminal-input-effect" class="hint">{$t('Writes to the terminal’s currently focused control. Characters may act as hotkeys or filters, including in approval menus. Focus can change on the computer. Nothing here is saved on this phone.')}</p>
   <details>
-    <summary>Current terminal context</summary>
-    <pre style="max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere">{frame ? stripAnsi(frame.content).slice(-12_000) : 'Waiting for terminal context…'}</pre>
+    <summary>{$t('Current terminal context')}</summary>
+    <pre style="max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere">{frame ? stripAnsi(frame.content).slice(-12_000) : $t('Waiting for terminal context…')}</pre>
   </details>
   <label>
-    Terminal text
+    {$t('Terminal text')}
     <input bind:this={input} aria-describedby="terminal-input-effect" style="width:100%;min-height:44px" type={masked ? 'password' : 'text'} bind:value={text} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
       onpaste={paste}
       onbeforeinput={(event) => { if (event.data && terminalTextError(event.data)) { event.preventDefault(); feedback = 'Use one line without control characters. Send Enter separately.'; } }}
       onkeydown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} />
   </label>
-  {#if masked}<p class="hint">Input visibility is hidden or unknown; text is masked and transient.</p>{/if}
+  {#if masked}<p class="hint">{$t('Input visibility is hidden or unknown; text is masked and transient.')}</p>{/if}
   <div class="quick-actions">
-    <Button disabled={disabled || !text} onclick={() => send()}>Send text</Button>
+    <Button disabled={disabled || !text} onclick={() => send()}>{$t('Send text')}</Button>
     <Button disabled={disabled} onclick={() => send(true)}>Enter</Button>
-    <Button variant="secondary" disabled={sending} onclick={leave}>Close</Button>
+    <Button variant="secondary" disabled={sending} onclick={leave}>{$t('Close')}</Button>
   </div>
   {#if !connection?.capabilities.includes('manual_terminal_input')}
-    <p role="status">This relay does not support manual terminal text. No fallback command will be used.</p>
-  {:else if !ready}<p role="status">Sending needs a connected controller and fresh exact-target terminal context. Wait for a fresh frame after reconnecting or unlocking.</p>{/if}
+    <p role="status">{$t('This relay does not support manual terminal text. No fallback command will be used.')}</p>
+  {:else if !ready}<p role="status">{$t('Sending needs a connected controller and fresh exact-target terminal context. Wait for a fresh frame after reconnecting or unlocking.')}</p>{/if}
   {#if uncertain}
-    <p role="alert">Delivery is uncertain. No retry or Enter was sent automatically. Check the terminal before continuing.</p>
-    <Button variant="secondary" disabled={!ready || !delivery.canInspect(frame?.readStartedAt)} onclick={() => { if (ready && delivery.inspect(frame?.readStartedAt)) feedback = ''; }}>I checked the terminal</Button>
+    <p role="alert">{$t('Delivery is uncertain. No retry or Enter was sent automatically. Check the terminal before continuing.')}</p>
+    <Button variant="secondary" disabled={!ready || !delivery.canInspect(frame?.readStartedAt)} onclick={() => { if (ready && delivery.inspect(frame?.readStartedAt)) feedback = ''; }}>{$t('I checked the terminal')}</Button>
   {/if}
-  {#if feedback}<p role="status">{feedback}</p>{/if}
+  {#if feedback}<p role="status">{$t(feedback, { detail: deliveryDetail })}</p>{/if}
 </section>

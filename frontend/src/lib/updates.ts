@@ -1,5 +1,6 @@
 import { get, writable } from 'svelte/store';
 import { APP_ASSET_VERSION, APP_BUILD_ID, APP_VERSION } from './config';
+import { english, type Locale, type Translate } from './i18n';
 import { reloadRisk, reloadRiskMessage, type ReloadRisk } from './reload-guard';
 import { shortRevision } from './protocol';
 import type { AppDeploymentStatus, AppUpdateStatus, RelayConfig, RelayConnectionView, RelayUpdateState, RelayUpdateStatus } from './types';
@@ -47,6 +48,16 @@ export function deployedAppTarget(
 
 export type PhoneUpdateState = 'publishing' | 'loading' | 'loaded' | 'failed';
 
+const PHONE_FAILURE_MESSAGES = {
+  asset: 'The required app asset did not load. Use Load Update to try again.',
+  target: 'The pending phone app target is missing. Use Load Update to start it again.',
+  attempts: 'The phone app did not acknowledge build v{version} after {attempts} automatic attempts. Use Load Update to try again.',
+  deadline: 'The phone app release v{version} did not become available at this origin before the verification deadline.',
+  unverified: 'The running phone app could not verify the expected build v{version}. Use Load Update to try again.',
+} as const;
+
+type PhoneUpdateFailure = { kind: keyof typeof PHONE_FAILURE_MESSAGES | ReloadRisk; version?: string };
+
 export interface UpdateProgressPlan {
   targetVersion: string;
   relayIds: string[];
@@ -60,6 +71,7 @@ export interface UpdateProgressPlan {
   phoneAcknowledged: boolean;
   phoneReloadAttempts: number;
   phoneError: string;
+  phoneFailure?: PhoneUpdateFailure;
   errors: Record<string, string>;
   startedAt: number;
 }
@@ -294,7 +306,7 @@ export function initializeAppUpdates(): () => void {
   const requiredAssetChange = (event?: Event) => {
     const dataset = document.documentElement.dataset;
     if (event?.type === 'error' || dataset.herdrLoadFailed || dataset.herdrLoadTimedOut) {
-      setPhoneUpdateError('The required app asset did not load. Use Load Update to try again.');
+      setPhoneUpdateFailure({ kind: 'asset' });
       return false;
     }
     return acknowledgePhoneUpdate();
@@ -484,14 +496,32 @@ export async function waitForDeployedApp(
 }
 
 /** A newer build is ready, but reloading into it now would lose work that only this page holds. */
-export class AppReloadHeld extends Error {}
+export class AppReloadHeld extends Error {
+  constructor(readonly risk: ReloadRisk) {
+    super(heldReloadMessage(risk, english));
+  }
 
-function heldReloadMessage(risk: ReloadRisk): string {
-  return `A newer app version is ready but was not loaded automatically. ${reloadRiskMessage(risk)} Use Load Update in Settings when you are ready.`;
+  format(translate: Translate): string {
+    return heldReloadMessage(this.risk, translate);
+  }
+}
+
+function heldReloadMessage(risk: ReloadRisk, translate: Translate): string {
+  return translate('A newer app version is ready but was not loaded automatically. {reason} Use Load Update in Settings when you are ready.', {
+    reason: reloadRiskMessage(risk, translate),
+  });
+}
+
+function phoneFailureMessage(failure: PhoneUpdateFailure, translate: Translate): string {
+  if (failure.kind === 'delivery' || failure.kind === 'draft') return heldReloadMessage(failure.kind, translate);
+  return translate(PHONE_FAILURE_MESSAGES[failure.kind], {
+    version: failure.version || '',
+    attempts: MAX_AUTOMATIC_RELOAD_ATTEMPTS,
+  });
 }
 
 let automaticReload: Promise<boolean> | null = null;
-let heldReload = '';
+let heldReloadRisk: ReloadRisk | null = null;
 // Every caller waiting on the running reload adds its own check; the reload goes ahead if any still wants it.
 let automaticReloadWanted: Array<() => boolean> = [];
 
@@ -527,7 +557,7 @@ export function reloadUpdatedSameOriginApp(
   target: PhoneAppTarget | null = null,
   stillWanted: () => boolean = () => true,
 ): Promise<boolean> {
-  if (!automaticReload) heldReload = '';
+  if (!automaticReload) heldReloadRisk = null;
   const requested = requestedPhoneTarget(version, target);
   if (!phoneTargetIsNewer(requested)) return Promise.resolve(false);
   const key = reloadTargetKey(requested);
@@ -540,7 +570,7 @@ export function reloadUpdatedSameOriginApp(
       // always records its attempt before replacing the document.
       if (attempts === 0 && !get(updateProgressPlan)?.phoneAppRequired) return Promise.resolve(false);
       if (attempts >= MAX_AUTOMATIC_RELOAD_ATTEMPTS) {
-        setPhoneUpdateError(`The phone app did not acknowledge build v${requested.version} after ${MAX_AUTOMATIC_RELOAD_ATTEMPTS} automatic attempts. Use Load Update to try again.`);
+        setPhoneUpdateFailure({ kind: 'attempts', version: requested.version });
         return Promise.resolve(false);
       }
     } else if (attempted && reloadMarkerVersion(attempted) === requested.version && !requested.build) {
@@ -550,7 +580,7 @@ export function reloadUpdatedSameOriginApp(
     // Storage can be unavailable in a hardened browser; navigation still works.
   }
   if (automaticReloadAttempts(key) >= MAX_AUTOMATIC_RELOAD_ATTEMPTS) {
-    setPhoneUpdateError(`The phone app did not acknowledge build v${requested.version} after ${MAX_AUTOMATIC_RELOAD_ATTEMPTS} automatic attempts. Use Load Update to try again.`);
+    setPhoneUpdateFailure({ kind: 'attempts', version: requested.version });
     return Promise.resolve(false);
   }
   automaticReloadWanted.push(stillWanted);
@@ -558,15 +588,15 @@ export function reloadUpdatedSameOriginApp(
   automaticReload = (async () => {
     const status = await waitForDeployedApp(requested.version, { target: requested });
     if (!status) {
-      setPhoneUpdateError(`The phone app release v${requested.version} did not become available at this origin before the verification deadline.`);
+      setPhoneUpdateFailure({ kind: 'deadline', version: requested.version });
       return false;
     }
     const actualTarget = deployedAppTarget(status);
     if (!automaticReloadWanted.some((wanted) => wanted())) return false;
     const risk = reloadRisk();
     if (risk) {
-      heldReload = heldReloadMessage(risk);
-      setPhoneUpdateError(heldReload);
+      heldReloadRisk = risk;
+      setPhoneUpdateFailure({ kind: risk });
       return false;
     }
     setPhoneUpdateTarget(actualTarget);
@@ -580,8 +610,8 @@ export function reloadUpdatedSameOriginApp(
 }
 
 /** Why the last automatic reload waited instead of navigating, or '' if it did not wait for that reason. */
-export function reloadHeldMessage(): string {
-  return heldReload;
+export function reloadHeldMessage(translate: Translate = english): string {
+  return heldReloadRisk ? heldReloadMessage(heldReloadRisk, translate) : '';
 }
 
 /**
@@ -606,7 +636,7 @@ export async function importOrReload<T>(load: () => Promise<T>, stillWanted: () 
         // The page is now navigating to the deployed build, so this load never finishes.
         return new Promise<T>(() => {});
       }
-      if (heldReload) throw new AppReloadHeld(heldReload);
+      if (heldReloadRisk) throw new AppReloadHeld(heldReloadRisk);
     }
     throw error;
   }
@@ -697,6 +727,15 @@ function normalizeUpdateProgress(value: unknown): UpdateProgressPlan | null {
   const phoneState: PhoneUpdateState = ['publishing', 'loading', 'loaded', 'failed'].includes(rawPhoneState)
     ? rawPhoneState as PhoneUpdateState
     : 'loading';
+  const failure = candidate.phoneFailure as Partial<PhoneUpdateFailure> | undefined;
+  const kind = failure?.kind;
+  const version = typeof failure?.version === 'string' && semverTuple(failure.version) ? failure.version : undefined;
+  const requiresVersion = kind === 'attempts' || kind === 'deadline' || kind === 'unverified';
+  const phoneFailure = phoneState === 'failed' && typeof kind === 'string'
+    && (kind === 'draft' || kind === 'delivery' || Object.hasOwn(PHONE_FAILURE_MESSAGES, kind))
+    && (!requiresVersion || version)
+    ? { kind, version }
+    : undefined;
   return {
     targetVersion,
     relayIds,
@@ -712,6 +751,7 @@ function normalizeUpdateProgress(value: unknown): UpdateProgressPlan | null {
       Number.isFinite(Number(candidate.phoneReloadAttempts)) ? Number(candidate.phoneReloadAttempts) : 0,
     )),
     phoneError: String(candidate.phoneError || '').slice(0, 500),
+    phoneFailure,
     errors,
     startedAt,
   };
@@ -820,21 +860,21 @@ function resumePendingPhoneUpdate(): void {
   if (!plan?.phoneAppRequired || plan.phoneState === 'failed') return;
   const dataset = document.documentElement.dataset;
   if (dataset.herdrLoadTimedOut) {
-    setPhoneUpdateError('The required app asset did not load. Use Load Update to try again.');
+    setPhoneUpdateFailure({ kind: 'asset' });
     return;
   }
   if (requiredAssetPending()) return;
   const target = plan.phoneTarget;
   if (!target) {
-    setPhoneUpdateError('The pending phone app target is missing. Use Load Update to start it again.');
+    setPhoneUpdateFailure({ kind: 'target' });
     return;
   }
   if (plan.phoneReloadAttempts >= MAX_AUTOMATIC_RELOAD_ATTEMPTS) {
-    setPhoneUpdateError(`The phone app did not acknowledge build v${target.version} after ${MAX_AUTOMATIC_RELOAD_ATTEMPTS} automatic attempts. Use Load Update to try again.`);
+    setPhoneUpdateFailure({ kind: 'attempts', version: target.version });
     return;
   }
   if (!phoneTargetIsNewer(target)) {
-    setPhoneUpdateError(`The running phone app could not verify the expected build v${target.version}. Use Load Update to try again.`);
+    setPhoneUpdateFailure({ kind: 'unverified', version: target.version });
     return;
   }
   void reloadUpdatedSameOriginApp(target.version, target);
@@ -849,6 +889,7 @@ export function acknowledgePhoneUpdate(): boolean {
     phoneState: 'loaded',
     phoneAcknowledged: true,
     phoneError: '',
+    phoneFailure: undefined,
   });
   try {
     sessionStorage.removeItem(APP_RELOAD_TARGET_KEY);
@@ -859,7 +900,11 @@ export function acknowledgePhoneUpdate(): boolean {
   return true;
 }
 
-export function setPhoneUpdateError(error: unknown): void {
+function setPhoneUpdateFailure(failure: PhoneUpdateFailure): void {
+  setPhoneUpdateError(phoneFailureMessage(failure, english), failure);
+}
+
+export function setPhoneUpdateError(error: unknown, phoneFailure?: PhoneUpdateFailure): void {
   const plan = get(updateProgressPlan);
   if (!plan?.phoneAppRequired) return;
   saveUpdateProgress({
@@ -867,6 +912,7 @@ export function setPhoneUpdateError(error: unknown): void {
     phoneState: 'failed',
     phoneAcknowledged: false,
     phoneError: error instanceof Error ? error.message : String(error || 'Phone app failed to load'),
+    phoneFailure,
   });
 }
 
@@ -897,6 +943,7 @@ function recordAutomaticReloadAttempt(key: string, targetVersion: string): numbe
       phoneReloadAttempts: Math.min(attempts, MAX_AUTOMATIC_RELOAD_ATTEMPTS),
       phoneState: 'loading',
       phoneError: '',
+      phoneFailure: undefined,
     });
   }
   return attempts;
@@ -995,13 +1042,14 @@ export function relayProgress(
   relay: RelayConfig | undefined,
   connection: RelayConnectionView | undefined,
   timestamp: number,
+  translate: Translate = english,
 ): RelayProgressRow {
   const base = { id: relayId, relay, connection };
   if (relayAtTarget(connection, currentPlan.targetVersion)) {
     return {
       ...base,
-      label: `Updated to v${connection?.releaseVersion || currentPlan.targetVersion}`,
-      detail: 'This relay is ready.',
+      label: translate('Updated to v{version}', { version: connection?.releaseVersion || currentPlan.targetVersion }),
+      detail: translate('This relay is ready.'),
       tone: 'success',
       score: 1,
       canStart: false,
@@ -1013,9 +1061,9 @@ export function relayProgress(
     const manual = Boolean(connection && relayNeedsManualBootstrap(connection));
     return {
       ...base,
-      label: manual ? MANUAL_UPDATE_LABEL : 'Update could not start',
+      label: translate(manual ? MANUAL_UPDATE_LABEL : 'Update could not start'),
       detail: manual
-        ? 'Run the one-time Terminal command below to restart the relay and enable phone-driven updates.'
+        ? translate('Run the one-time Terminal command below to restart the relay and enable phone-driven updates.')
         : clientError,
       tone: 'danger',
       score: 0,
@@ -1026,12 +1074,12 @@ export function relayProgress(
   const started = currentPlan.startedRelayIds.includes(relayId);
   if (!connection || connection.status !== 'connected') {
     if (started && timestamp - (currentPlan.relayStartedAt[relayId] || currentPlan.startedAt) < RELAY_OPERATION_TIMEOUT_MS) {
-      return { ...base, label: 'Waiting for relay to reconnect…', detail: 'The connection normally returns after the service restarts.', tone: 'active', score: .85, canStart: false, manual: false };
+      return { ...base, label: translate('Waiting for relay to reconnect…'), detail: translate('The connection normally returns after the service restarts.'), tone: 'active', score: .85, canStart: false, manual: false };
     }
     return {
       ...base,
-      label: started ? 'Relay did not reconnect' : 'Relay unavailable',
-      detail: started ? 'Check the relay service on this computer, then close this screen.' : 'Connect this relay before updating it.',
+      label: translate(started ? 'Relay did not reconnect' : 'Relay unavailable'),
+      detail: translate(started ? 'Check the relay service on this computer, then close this screen.' : 'Connect this relay before updating it.'),
       tone: started ? 'danger' : 'pending',
       score: 0,
       canStart: false,
@@ -1041,8 +1089,8 @@ export function relayProgress(
   if (relayNeedsManualBootstrap(connection)) {
     return {
       ...base,
-      label: MANUAL_UPDATE_LABEL,
-      detail: 'Run the one-time Terminal command below to restart the relay and enable phone-driven updates.',
+      label: translate(MANUAL_UPDATE_LABEL),
+      detail: translate('Run the one-time Terminal command below to restart the relay and enable phone-driven updates.'),
       tone: 'danger',
       score: 0,
       canStart: false,
@@ -1051,23 +1099,23 @@ export function relayProgress(
   }
   const update = connection.update;
   if (update.state === 'failed') {
-    return { ...base, label: 'Update failed', detail: update.error || 'The relay reported an update failure.', tone: 'danger', score: 0, canStart: true, manual: false };
+    return { ...base, label: translate('Update failed'), detail: update.error || translate('The relay reported an update failure.'), tone: 'danger', score: 0, canStart: true, manual: false };
   }
   if (update.state === 'blocked') {
-    return { ...base, label: 'Update blocked', detail: update.reason || 'This update needs attention before it can continue.', tone: 'danger', score: 0, canStart: false, manual: false };
+    return { ...base, label: translate('Update blocked'), detail: update.reason || translate('This update needs attention before it can continue.'), tone: 'danger', score: 0, canStart: false, manual: false };
   }
   const activeText = RELAY_UPDATE_PROGRESS[update.state];
   if (activeText) {
-    return { ...base, ...activeText, tone: 'active', canStart: false, manual: false };
+    return { ...base, label: translate(activeText.label), detail: translate(activeText.detail), score: activeText.score, tone: 'active', canStart: false, manual: false };
   }
   if (update.state === 'available' && update.available_version === currentPlan.targetVersion && update.can_install) {
     if (started && updateProgressRelayStartedThisSession(relayId)) {
-      return { ...base, label: 'Starting update…', detail: 'Sending the verified target to this relay.', tone: 'active', score: .05, canStart: false, manual: false };
+      return { ...base, label: translate('Starting update…'), detail: translate('Sending the verified target to this relay.'), tone: 'active', score: .05, canStart: false, manual: false };
     }
     return {
       ...base,
-      label: started ? `Ready to retry v${currentPlan.targetVersion}` : `Ready for v${currentPlan.targetVersion}`,
-      detail: started ? 'The previous phone session did not finish sending this update; retrying is safe.' : 'Start this relay when the current relay is ready.',
+      label: translate(started ? 'Ready to retry v{version}' : 'Ready for v{version}', { version: currentPlan.targetVersion }),
+      detail: translate(started ? 'The previous phone session did not finish sending this update; retrying is safe.' : 'Start this relay when the current relay is ready.'),
       tone: 'pending',
       score: started ? .05 : 0,
       canStart: true,
@@ -1075,15 +1123,17 @@ export function relayProgress(
     };
   }
   if (update.state === 'available') {
-    return { ...base, label: 'Different update advertised', detail: update.reason || `This relay does not currently offer v${currentPlan.targetVersion}.`, tone: 'danger', score: 0, canStart: false, manual: false };
+    const detail = update.reason || translate('This relay does not currently offer v{version}.', { version: currentPlan.targetVersion });
+    return { ...base, label: translate('Different update advertised'), detail, tone: 'danger', score: 0, canStart: false, manual: false };
   }
   if (started) {
-    return { ...base, label: 'Checking release…', detail: `Confirming that v${currentPlan.targetVersion} is available for this relay.`, tone: 'active', score: .05, canStart: false, manual: false };
+    const detail = translate('Confirming that v{version} is available for this relay.', { version: currentPlan.targetVersion });
+    return { ...base, label: translate('Checking release…'), detail, tone: 'active', score: .05, canStart: false, manual: false };
   }
   return {
     ...base,
-    label: `Waiting for v${currentPlan.targetVersion}`,
-    detail: 'Herdr will verify and start this relay automatically when its turn begins.',
+    label: translate('Waiting for v{version}', { version: currentPlan.targetVersion }),
+    detail: translate('Herdr will verify and start this relay automatically when its turn begins.'),
     tone: 'pending',
     score: 0,
     canStart: true,
@@ -1095,77 +1145,82 @@ export function appProgress(
   currentPlan: UpdateProgressPlan | null,
   currentConnections: Map<string, RelayConnectionView>,
   currentApp: AppUpdateStatus,
+  translate: Translate = english,
 ): AppProgress | null {
   if (!currentPlan?.phoneAppRequired) return null;
   const target = currentPlan.phoneTarget;
   const acknowledged = currentPlan.phoneAcknowledged && phoneTargetMatchesCurrent(target);
   if (acknowledged) {
-    return { label: `Phone app v${currentApp.currentVersion} loaded`, detail: 'The new bundle initialized and acknowledged its verified build identity.', tone: 'success', score: 1 };
+    const label = translate('Phone app v{version} loaded', { version: currentApp.currentVersion });
+    return { label, detail: translate('The new bundle initialized and acknowledged its verified build identity.'), tone: 'success', score: 1 };
   }
   if (currentPlan.phoneState === 'failed' || currentPlan.phoneError) {
-    return { label: 'Phone app failed to load', detail: currentPlan.phoneError || 'The new bundle did not acknowledge its expected build identity.', tone: 'danger', score: 0 };
+    const detail = currentPlan.phoneFailure
+      ? phoneFailureMessage(currentPlan.phoneFailure, translate)
+      : currentPlan.phoneError || translate('The new bundle did not acknowledge its expected build identity.');
+    return { label: translate('Phone app failed to load'), detail, tone: 'danger', score: 0 };
   }
   if (currentPlan.appRelayId && currentPlan.errors[currentPlan.appRelayId]) {
-    return { label: 'Phone app deployment could not start', detail: currentPlan.errors[currentPlan.appRelayId], tone: 'danger', score: 0 };
+    return { label: translate('Phone app deployment could not start'), detail: currentPlan.errors[currentPlan.appRelayId], tone: 'danger', score: 0 };
   }
   const owner = currentPlan.appRelayId ? currentConnections.get(currentPlan.appRelayId) : undefined;
   if (owner?.appDeploy.state === 'failed') {
-    return { label: 'Phone app deployment failed', detail: owner.appDeploy.error || 'The public app could not be verified.', tone: 'danger', score: 0 };
+    return { label: translate('Phone app deployment failed'), detail: owner.appDeploy.error || translate('The public app could not be verified.'), tone: 'danger', score: 0 };
   }
   if (owner?.update.state === 'failed' && owner.appDeploy.state !== 'succeeded') {
-    return { label: 'Phone app deployment failed', detail: owner.update.error || 'The update stopped before publishing the app.', tone: 'danger', score: 0 };
+    return { label: translate('Phone app deployment failed'), detail: owner.update.error || translate('The update stopped before publishing the app.'), tone: 'danger', score: 0 };
   }
   if (owner?.appDeploy.state === 'succeeded' || currentApp.deployedVersion === currentPlan.targetVersion) {
-    return { label: 'Loading updated phone app…', detail: 'The verified bundle is public. This page will acknowledge it only after initialization.', tone: 'active', score: .85 };
+    return { label: translate('Loading updated phone app…'), detail: translate('The verified bundle is public. This page will acknowledge it only after initialization.'), tone: 'active', score: .85 };
   }
-  return { label: 'Publishing phone app…', detail: 'The release is being published before the phone can load it.', tone: 'active', score: .4 };
+  return { label: translate('Publishing phone app…'), detail: translate('The release is being published before the phone can load it.'), tone: 'active', score: .4 };
 }
 
-export function relayUpdateMeta(connection?: RelayConnectionView) {
+export function relayUpdateMeta(connection?: RelayConnectionView, translate: Translate = english, locale?: Locale) {
   if (!connection || connection.status !== 'connected') {
     return {
-      label: 'Update status unavailable',
-      detail: 'Connect this relay to check its version.',
+      label: translate('Update status unavailable'),
+      detail: translate('Connect this relay to check its version.'),
       warning: false,
     };
   }
   if (relayNeedsManualBootstrap(connection)) {
     return {
-      label: MANUAL_UPDATE_LABEL,
-      detail: 'Open Update Help for the one-time Terminal bootstrap.',
+      label: translate(MANUAL_UPDATE_LABEL),
+      detail: translate('Open Update Help for the one-time Terminal bootstrap.'),
       warning: true,
     };
   }
   const update = connection.update;
-  if (update.state === 'checking') return { label: 'Checking for updates…', detail: '', warning: false };
+  if (update.state === 'checking') return { label: translate('Checking for updates…'), detail: '', warning: false };
   if (update.state === 'available') {
     return {
-      label: `Update v${update.available_version} available`,
-      detail: `Revision ${shortRevision(update.available_revision)}`,
+      label: translate('Update v{version} available', { version: update.available_version }),
+      detail: translate('Revision {revision}', { revision: shortRevision(update.available_revision) }),
       warning: true,
     };
   }
   if (update.state === 'blocked') {
     return {
-      label: `Update v${update.available_version} needs attention`,
+      label: translate('Update v{version} needs attention', { version: update.available_version }),
       detail: update.reason,
       warning: true,
     };
   }
   if (relayUpdateRunning(update.state)) {
     const { label, detail } = RELAY_UPDATE_PROGRESS[update.state]!;
-    return { label, detail, warning: true };
+    return { label: translate(label), detail: translate(detail), warning: true };
   }
   if (update.state === 'succeeded') {
-    return { label: 'Update installed', detail: `Running v${update.current_version}`, warning: false };
+    return { label: translate('Update installed'), detail: translate('Running v{version}', { version: update.current_version }), warning: false };
   }
   if (update.state === 'failed') {
-    return { label: 'Update operation failed', detail: update.error, warning: true };
+    return { label: translate('Update operation failed'), detail: update.error, warning: true };
   }
   const checked = update.checked_at
-    ? `Checked ${new Date(update.checked_at * 1_000).toLocaleString()}`
-    : 'Update check pending';
-  return { label: 'Up to date', detail: checked, warning: false };
+    ? translate('Checked {date}', { date: new Date(update.checked_at * 1_000).toLocaleString(locale === 'en' ? undefined : locale) })
+    : translate('Update check pending');
+  return { label: translate('Up to date'), detail: checked, warning: false };
 }
 
 export type SafeUpdateAction =
@@ -1210,6 +1265,7 @@ export function safeUpdateAction(
   appDeploymentOwner: RelayRow | undefined,
   relayRows: RelayRow[],
   readOnlyRelayIds: Set<string>,
+  translate: Translate = english,
 ): SafeUpdateAction | null {
   if (appUpdateChecking || appUpdate.state === 'failed') return null;
   const targetVersion = appUpdate.upstreamVersion;
@@ -1218,7 +1274,7 @@ export function safeUpdateAction(
       kind: 'reload_app',
       targetVersion: appUpdate.deployedVersion,
       phoneTarget: deployedAppTarget(appUpdate),
-      description: `Load the verified phone app v${appUpdate.deployedVersion}.`,
+      description: translate('Load the verified phone app v{version}.', { version: appUpdate.deployedVersion }),
     };
   }
   if (appUpdate.state === 'deployment-required') {
@@ -1234,7 +1290,7 @@ export function safeUpdateAction(
         appRelayId: owner.relay.id,
         phoneAppRequired: true,
         phoneTarget: deployedAppTarget(appUpdate, targetVersion),
-        description: `Publish the phone app from ${owner.relay.label}, then continue with any remaining relay updates.`,
+        description: translate('Publish the phone app from {relay}, then continue with any remaining relay updates.', { relay: owner.relay.label }),
       };
     }
     if (!ownerUpdateReady(owner.connection, targetVersion)) return null;
@@ -1245,7 +1301,7 @@ export function safeUpdateAction(
       appRelayId: owner.relay.id,
       phoneAppRequired: true,
       phoneTarget: deployedAppTarget(appUpdate, targetVersion),
-      description: `Publish the phone app first, then update ${owner.relay.label} and continue with the remaining relays.`,
+      description: translate('Publish the phone app first, then update {relay} and continue with the remaining relays.', { relay: owner.relay.label }),
     };
   }
   const installable = relayRows.filter(({ relay, connection }) => (
@@ -1266,6 +1322,6 @@ export function safeUpdateAction(
     appRelayId: '',
     phoneAppRequired: false,
     phoneTarget: null,
-    description: `Update ${selected.relay.label} first, then continue safely with each remaining relay.`,
+    description: translate('Update {relay} first, then continue safely with each remaining relay.', { relay: selected.relay.label }),
   };
 }

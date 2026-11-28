@@ -1,5 +1,7 @@
 import { tick } from 'svelte';
+import { get } from 'svelte/store';
 import { paneLeaseRenewalAllowed } from './config';
+import { t } from './i18n';
 import type { Agent, TerminalFrame } from './types';
 
 const PANE_SIZE_LEASE_REFRESH_MS = 10_000;
@@ -127,7 +129,7 @@ export class PaneSizeLease {
     if (!target) return;
     void this.host.release(target).catch((error) => {
       if (reportFailure && this.mounted && this.host.canReportRelease(target)) {
-        this.error = `Resize Session release failed: ${(error as Error).message}`;
+        this.error = get(t)('Resize Session release failed: {detail}', { detail: (error as Error).message });
       }
     });
   }
@@ -229,7 +231,7 @@ export class PaneSizeLease {
             this.columns = 0;
             this.rows = 0;
             this.clearSettling();
-            this.error = `Resize Session failed: ${(error as Error).message}`;
+            this.error = get(t)('Resize Session failed: {detail}', { detail: (error as Error).message });
           }
         }
       }

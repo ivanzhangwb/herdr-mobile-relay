@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onDestroy, tick, untrack, type Snippet } from 'svelte';
   import Button from '$components/ui/Button.svelte';
   import { terminalKeyRow } from '$lib/preferences';
@@ -89,6 +90,8 @@
     };
   }
   let keyFeedback = $state('');
+  let keyFeedbackLabel = $state('');
+  const translatedKeyFeedback = $derived($t(keyFeedback, { key: keyFeedbackLabel === 'Cancelled prompt' ? $t('Cancelled prompt') : keyFeedbackLabel }));
   const keySending = $derived(sending || blocked);
   const disabled = $derived(readOnly || blocked || !targetRefForAgent(agent));
   const { connections } = relayStore;
@@ -114,8 +117,8 @@
   const armedModifiers = $derived(modifiers.filter((id) => armed[id]));
   const armedModifierLabel = $derived(armedModifiers.map(keyRowLabel).join('+'));
   const keyControlStatus = $derived(armedModifierLabel
-    ? `${armedModifierLabel} armed${keyFeedback ? ` · ${keyFeedback}` : ' — choose a key or type a character'}`
-    : keyFeedback);
+    ? $t(keyFeedback ? '{key} armed · {feedback}' : '{key} armed — choose a key or type a character', { key: armedModifierLabel, feedback: translatedKeyFeedback })
+    : translatedKeyFeedback);
   export function sendKeys(keys: string[], activityLabel = ''): Promise<boolean> {
     if (disabled) return Promise.resolve(false);
     return new Promise((resolve) => {
@@ -141,7 +144,7 @@
         command.resolve(false);
         continue;
       }
-      showKeyFeedback(`Sending ${command.label}…`);
+      showKeyFeedback('Sending {key}…', command.label);
       try {
         const result = await relayStore.sendToAgent(command.target, {
           type: 'send_keys',
@@ -151,14 +154,14 @@
         command.resolve(true);
         const note = keyResultMessage?.(result);
         if (note) relayStore.showToast(note);
-        showKeyFeedback(`${command.label} sent`);
+        showKeyFeedback('{key} sent', command.label);
         if (keyReadTimer) clearTimeout(keyReadTimer);
         keyReadTimer = setTimeout(() => {
           if (componentMounted && targetRefMatchesAgent(identity, agent)) relayStore.readPane(command.target);
         }, 300);
       } catch (error) {
         command.resolve(false);
-        const message = error instanceof Error ? error.message : 'Terminal keys could not be sent.';
+        const message = error instanceof Error ? error.message : $t('Terminal keys could not be sent.');
         showKeyFeedback('Key send failed');
         relayStore.showToast(message, true);
         for (const queued of keyQueue.splice(0)) queued.resolve(false);
@@ -167,10 +170,11 @@
     sending = false;
   }
 
-  function showKeyFeedback(message: string) {
+  function showKeyFeedback(message: string, label = '') {
     if (!componentMounted) return;
     if (keyFeedbackTimer) clearTimeout(keyFeedbackTimer);
     keyFeedback = message;
+    keyFeedbackLabel = label;
     keyFeedbackTimer = setTimeout(() => {
       keyFeedback = '';
     }, 2_000);
@@ -281,13 +285,13 @@
 
 {#snippet arrowPopup()}
   {#if menu === 'arrows'}
-    <div class="arrow-popup" role="group" aria-label="Navigation keys">
+    <div class="arrow-popup" role="group" aria-label={$t('Navigation keys')}>
       {#each NAVIGATION_KEYS as cell (cell?.key)}
         {#if cell && (!cell.paging || pagingKeys)}
           <button
             class:paging-key={cell.paging}
             disabled={disabled}
-            aria-label={cell.name ?? cell.key}
+            aria-label={cell.name ? $t(cell.name) : cell.key}
             onmousedown={keepFocus}
             onclick={() => sendTerminalKey(cell.key, cell.name)}
           >{cell.text ?? cell.key}</button>
@@ -301,7 +305,7 @@
 
 {#snippet fkeyPopup()}
   {#if menu === 'fkeys'}
-    <div class="fkey-popup" role="group" aria-label="Function keys">
+    <div class="fkey-popup" role="group" aria-label={$t('Function keys')}>
       {#each FUNCTION_KEYS as number (number)}
         <button
           disabled={disabled}
@@ -326,7 +330,7 @@
               class="modifier-key-input"
               bind:this={modifierInputElement}
               disabled={disabled}
-              aria-label="Modifier shortcut character"
+              aria-label={$t('Modifier shortcut character')}
               aria-hidden={!armedModifierLabel}
               tabindex={armedModifierLabel ? 0 : -1}
               autocomplete="off"
@@ -349,11 +353,11 @@
               variant="secondary"
               size="sm"
               {disabled}
-              aria-label={id === 'fkeys' ? 'Function keys' : label}
+              aria-label={id === 'fkeys' ? $t('Function keys') : id === 'arrows' ? $t(label) : label}
               aria-controls={modifier ? 'modifier-key-input' : undefined}
               aria-pressed={modifier ? armed[modifier] : undefined}
               aria-expanded={isMenu ? menu === id : undefined}
-              title={modifier ? `Arm ${label}; combine it with other modifiers` : id === 'Tab' ? 'Send Tab' : undefined}
+              title={modifier ? $t('Arm {key}; combine it with other modifiers', { key: label }) : id === 'Tab' ? $t('Send Tab') : undefined}
               onmousedown={keepFocus}
               onclick={(event) => activate(id, modifier, event.currentTarget)}
             >
@@ -361,6 +365,7 @@
               {:else if id === 'shift'}{@render shiftIcon()}
               {:else if id === 'ctrl'}<span class="key-caret">^</span>
               {:else if id === 'arrows'}{@render arrowIcon()}
+              {:else if id === 'fkeys'}{$t(label)}
               {:else}{label}{/if}
             </Button>
             {#if id === 'arrows'}{@render arrowPopup()}

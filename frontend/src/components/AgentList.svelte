@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '$lib/i18n';
   import { createReorderHold } from '$lib/reorder-hold';
   import { createReorderDrag, measureReorderSlots } from '$lib/reorder-drag.svelte';
   import { onMount } from 'svelte';
@@ -14,7 +15,6 @@
     agentStatusSinceAt,
     approvalButtonVariant,
     approvalOptions,
-    homeAgentLabel,
     hostLabel,
     questionInteraction,
     sortedAgents,
@@ -26,7 +26,7 @@
   import type { CommandError } from '$lib/command-error';
   import { relayStore } from '$lib/store';
   import type { Agent, QuestionInteraction, RelayConfig, RelayConnectionView, RelayWorkspace } from '$lib/types';
-  import { homeRelativePath, informativePath, workspaceGroupTrees, workspaceGroups, workspaceRecordsFor, workspaceProvenance, workspaceStatusGroup, type WorkspaceGroup, type WorkspaceGroupTree, type WorkspaceTab } from '$lib/workspaces';
+  import { homeRelativePath, informativePath, workspaceAgentName, workspaceGroupTrees, workspaceGroups, workspaceRecordsFor, workspaceProvenance, workspaceStatusGroup, type WorkspaceGroup, type WorkspaceGroupTree, type WorkspaceTab } from '$lib/workspaces';
 
   let {
     agents: allAgents,
@@ -86,6 +86,8 @@
   }));
   const deferredRelays = $derived(relays.filter((relay) => connections.get(relay.id)?.pairingDeferred));
 
+  const numbers = $derived(new Intl.NumberFormat($locale));
+  const [schemeIntro, schemeTail] = $derived($t('Give each computer its own {scheme} URL.').split('{scheme}'));
   const activityId = $props.id();
   const pinnedGroups = ['attention', 'blocked'] as const;
   const workspaceStatusLabels = {
@@ -110,10 +112,12 @@
   const doneWorkspaces = $derived(mixedLayout ? [] : workspaceGroupTrees(workspaceGroups(
     doneAgents,
     workspaceRecordsFor(doneAgents, agents, workspaces, false),
+    $t,
   )));
   const workingWorkspaces = $derived(mixedLayout ? [] : workspaceGroupTrees(workspaceGroups(
     workingAgents,
     workspaceRecordsFor(workingAgents, agents, workspaces, false),
+    $t,
   )));
   const idleAgents = $derived(backgroundAgents.filter((agent) => {
     const group = agentStatusGroup(agent);
@@ -122,9 +126,10 @@
   const idleWorkspaces = $derived(mixedLayout ? [] : workspaceGroupTrees(workspaceGroups(
     idleAgents,
     workspaceRecordsFor(idleAgents, agents, workspaces, true),
+    $t,
   )));
   const mixedWorkspaces = $derived(mixedLayout
-    ? workspaceGroupTrees(workspaceGroups(backgroundAgents, workspaceRecordsFor(backgroundAgents, agents, workspaces, true)))
+    ? workspaceGroupTrees(workspaceGroups(backgroundAgents, workspaceRecordsFor(backgroundAgents, agents, workspaces, true), $t))
     : []);
 
   $effect(() => {
@@ -168,10 +173,10 @@
     movingTab = sourceTabId;
     try {
       await relayStore.reorderTab(agent, insertIndex);
-      relayStore.showToast('Tab order updated on Herdr.');
+      relayStore.showToast($t('Tab order updated on Herdr.'));
     } catch (error) {
       pendingTabOrder = null;
-      relayStore.showToast((error as Error).message, true);
+      relayStore.showToast($t((error as Error).message), true);
     } finally {
       movingTab = '';
     }
@@ -317,16 +322,18 @@
       relayStore.clearResponding(agent.pane_id);
       if (result.phase === 'confirmed') {
         relayStore.applyQuestionInteraction(agent, null);
-        relayStore.showToast('Answer sent.');
+        relayStore.showToast($t('Answer sent.'));
         return;
       }
       fresh = returnedInteraction(result);
-      relayStore.showToast(...answerFailureToast({ message: 'Unexpected question result.' }, fresh, interaction));
+      const [message, failed] = answerFailureToast({ message: 'Unexpected question result.' }, fresh, interaction);
+      relayStore.showToast($t(message), failed);
     } catch (caught) {
       relayStore.clearResponding(agent.pane_id);
       // A follow-up question comes back as a failed answer that carries the new question.
       fresh = returnedInteraction(caught as CommandError);
-      relayStore.showToast(...answerFailureToast(caught as CommandError, fresh, interaction));
+      const [message, failed] = answerFailureToast(caught as CommandError, fresh, interaction);
+      relayStore.showToast($t(message), failed);
     }
     if (fresh) relayStore.applyQuestionInteraction(agent, fresh);
   }
@@ -338,7 +345,7 @@
   function agentMeta(agent: Agent, compact: boolean): string {
     const tab = compact ? '' : tabName(agent);
     const labels = [
-      tab && tab !== homeAgentLabel(agent) ? tab : '',
+      tab && tab !== workspaceAgentName(agent, $t, true) ? tab : '',
       agent.session || '',
     ].filter(Boolean);
     if (agent.agent && !hasAgentLogo(agent.agent)) labels.push(agentDisplayName(agent.agent));
@@ -349,34 +356,37 @@
     return homeRelativePath(path, connections.get(relayId)?.home || '');
   }
 
-  function relativeTimestamp(timestamp: number | undefined): string {
+  function relativeTimestamp(timestamp: number | undefined, underMinute: string): string {
     void ageTick;
     const now = Date.now();
     if (typeof timestamp !== 'number' || !(timestamp > 0) || timestamp > now) return '';
     const seconds = Math.floor((now - timestamp) / 1_000);
-    if (seconds < 60) return 'now';
+    if (seconds < 60) return underMinute;
     const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m`;
+    if (minutes < 60) return $t('{count}m', { count: numbers.format(minutes) });
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h`;
+    if (hours < 24) return $t('{count}h', { count: numbers.format(hours) });
     const days = Math.floor(hours / 24);
-    if (days < 30) return `${days}d`;
+    if (days < 30) return $t('{count}d', { count: numbers.format(days) });
     const months = Math.floor(days / 30);
-    if (months < 12) return `${months}mo`;
-    return `${Math.floor(months / 12)}y`;
+    if (months < 12) return $t('{count}mo', { count: numbers.format(months) });
+    return $t('{count}y', { count: numbers.format(Math.floor(months / 12)) });
   }
 
   function activityAge(agent: Agent, group: ReturnType<typeof agentStatusGroup>): string {
     if (group === 'other') return '';
     const idle = group === 'ready';
-    const age = relativeTimestamp(idle ? agentLastActiveAt(agent) : agentStatusSinceAt(agent, group));
+    const underMinute = idle ? $t('last active just now') : group === 'done' ? $t('just now') : $t('<1m');
+    let age = relativeTimestamp(idle ? agentLastActiveAt(agent) : agentStatusSinceAt(agent, group), underMinute);
     if (!age) return '';
-    if (idle || group === 'done') return ` · ${idle ? 'last active ' : ''}${age === 'now' ? 'just now' : `${age} ago`}`;
-    return ` · ${age === 'now' ? '<1m' : age}`;
+    if (age !== underMinute && (idle || group === 'done')) {
+      age = $t(idle ? 'last active {age} ago' : '{age} ago', { age });
+    }
+    return ` · ${age}`;
   }
 
   function newResultCount(count: number): string {
-    return count ? `${count} new result${count === 1 ? '' : 's'}` : '';
+    return count ? $t(count === 1 ? '{count} new result' : '{count} new results', { count: numbers.format(count) }) : '';
   }
 
   onMount(() => {
@@ -405,7 +415,7 @@
       {@const group = agentStatusGroup(agent)}
       {@const mark = agentStatusMarks[group]}
       {@const blocked = group === 'blocked'}
-      {@const label = homeAgentLabel(agent)}
+      {@const label = workspaceAgentName(agent, $t, true)}
       {@const meta = agentMeta(agent, compact)}
       {@const preview = blocked || group === 'attention' ? waitingPreview(agent, interaction) : ''}
       {@const description = `${activityId}-${encodeURIComponent(agent.pane_id)}`}
@@ -414,12 +424,12 @@
       <article class:blocked class:compact-agent-card={compact} class:stale={!inventoryReady} class="agent-card">
         <button
           class="agent-open"
-          aria-label={`Open ${label} on ${hostLabel(agent)}`}
+          aria-label={$t('Open {name} on {host}', { name: label, host: hostLabel(agent) })}
           aria-describedby={description}
           disabled={!inventoryReady}
           title={!inventoryReady
-            ? 'This cached agent is unavailable until Herdr inventory recovers.'
-            : reorderWorkspace ? 'Hold to reorder this tab; Alt+arrow keys also work.' : undefined}
+            ? $t('This cached agent is unavailable until Herdr inventory recovers.')
+            : reorderWorkspace ? $t('Hold to reorder this tab; Alt+arrow keys also work.') : undefined}
           aria-keyshortcuts={reorderWorkspace ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
           use:reorderPress={{ workspace: reorderWorkspace, tabId: reorderTabId ?? '' }}
           onkeydown={reorderWorkspace ? (event) => handleTabOrderKey(event, reorderWorkspace, reorderTabId ?? '') : undefined}
@@ -433,7 +443,7 @@
             <span class="agent-project">{label}{#if !compact} <span class="host-badge">@{hostLabel(agent)}</span>{/if}</span>
             {#if meta}<span class="agent-meta">{meta}</span>{/if}
             <span id={description} class="agent-activity">
-              <span>{mark.label + activityAge(agent, group)}</span>
+              <span>{$t(mark.label) + activityAge(agent, group)}</span>
               {#if preview}
                 <span class="prompt-preview" class:prompt-full={interaction && quickQuestion(interaction)}>{preview}</span>
               {/if}
@@ -441,20 +451,20 @@
           </span>
         </button>
         {#if blocked && !responding.has(agent.pane_id)}
-          <div class="agent-actions" aria-label={`Actions for ${label}`}>
+          <div class="agent-actions" aria-label={$t('Actions for {name}', { name: label })}>
             {#if interaction && quickQuestion(interaction)}
               {#each interaction.options as option, position (`${interaction.id}:${option.index ?? position}`)}
                 <Button
                   size="sm"
                   disabled={!inventoryReady}
-                  title={!inventoryReady ? 'Agent controls are unavailable until Herdr inventory recovers.' : undefined}
+                  title={!inventoryReady ? $t('Agent controls are unavailable until Herdr inventory recovers.') : undefined}
                   onclick={() => quickAnswer(agent, interaction, Number.isInteger(option.index) ? option.index : position)}
                 >{option.label}</Button>
               {/each}
-              <Button variant="secondary" size="sm" onclick={() => onopen(agent)}>More…</Button>
+              <Button variant="secondary" size="sm" onclick={() => onopen(agent)}>{$t('More…')}</Button>
             {:else if interaction}
               <Button variant="trust" size="sm" onclick={() => onopen(agent)}>
-                {interaction.kind === 'multi_select' ? 'Choose options' : 'Choose answer'} ({interaction.options.length})
+                {$t(interaction.kind === 'multi_select' ? 'Choose options ({count})' : 'Choose answer ({count})', { count: numbers.format(interaction.options.length) })}
               </Button>
             {:else}
               {#each options as option, index (`${index}:${option}`)}
@@ -462,14 +472,14 @@
                   variant={approvalButtonVariant(option, index, options.length)}
                   size="sm"
                   disabled={!inventoryReady}
-                  title={!inventoryReady ? 'Agent controls are unavailable until Herdr inventory recovers.' : undefined}
+                  title={!inventoryReady ? $t('Agent controls are unavailable until Herdr inventory recovers.') : undefined}
                   onclick={() => respond(agent, index, options.length, option)}
                 >{option}</Button>
               {/each}
             {/if}
           </div>
         {:else if blocked}
-          <p class="responding" role="status">Waiting for agent…</p>
+          <p class="responding" role="status">{$t('Waiting for agent…')}</p>
         {/if}
       </article>
     {/each}
@@ -483,7 +493,7 @@
         class:tab-dragging={tabDrag.isSource(workspace.key, tab.id)}
         class="workspace-tab"
         data-tab-id={tab.id}
-        aria-label={`${tab.label} tab`}
+        aria-label={$t('{name} tab', { name: tab.label })}
         style:transform={tabDrag.shift(workspace.key, tab.id) || undefined}
       >
         <header class="workspace-tab-header">
@@ -499,7 +509,7 @@
     {/each}
   </div>
   {#if !workspace.tabs.length}
-    <p class="workspace-empty">No agents are running in this workspace.</p>
+    <p class="workspace-empty">{$t('No agents are running in this workspace.')}</p>
   {/if}
 {/snippet}
 
@@ -508,12 +518,13 @@
     {#each trees as tree (tree.workspace.key)}
       {@const workspace = tree.workspace}
       {@const summary = tree.aggregate}
-      {@const age = relativeTimestamp(summary.lastActiveAt)}
+      {@const age = relativeTimestamp(summary.lastActiveAt, $t('now'))}
+      {@const lastActive = age ? new Date(summary.lastActiveAt).toLocaleString($locale) : ''}
       {@const working = kind === 'working'}
       {@const done = kind === 'done'}
       {@const state = workspaceStatusGroup(summary)}
       {@const results = newResultCount(summary.doneCount)}
-      {@const provenance = workspaceProvenance(workspace)}
+      {@const provenance = workspaceProvenance(workspace, false, $t)}
       {@const disclosureKey = `${working ? 'working' : done ? 'done' : 'workspace'}:${workspace.key}`}
       <!-- Mixed mirrors the state sections' opening rules: workspaces with a
            working or done session start expanded, idle-only cards collapsed. -->
@@ -539,17 +550,17 @@
             {#if workspace.cwd}{@render pathRow(relayPath(workspace.relayId, workspace.cwd))}{/if}
           </span>
           <span class="workspace-counts">
-            {#if working}<em class="workspace-working-count">{summary.workingCount} working</em>{/if}
+            {#if working}<em class="workspace-working-count">{$t('{count} working', { count: numbers.format(summary.workingCount) })}</em>{/if}
             {#if results}<em class="workspace-done-count">{results}</em>{/if}
-            <span>{summary.tabCount} {summary.tabCount === 1 ? 'tab' : 'tabs'}</span>
-            <span class="sr-only">{summary.paneCount} {summary.paneCount === 1 ? 'pane' : 'panes'}</span>
-            {#if tree.children.length}<span>{tree.children.length} {tree.children.length === 1 ? 'worktree' : 'worktrees'}</span>{/if}
-            {#if !working && !done}<span>{summary.agents.length} {summary.agents.length === 1 ? 'agent' : 'agents'}</span>{/if}
+            <span>{$t(summary.tabCount === 1 ? '{count} tab' : '{count} tabs', { count: numbers.format(summary.tabCount) })}</span>
+            <span class="sr-only">{$t(summary.paneCount === 1 ? '{count} pane' : '{count} panes', { count: numbers.format(summary.paneCount) })}</span>
+            {#if tree.children.length}<span>{$t(tree.children.length === 1 ? '{count} worktree' : '{count} worktrees', { count: numbers.format(tree.children.length) })}</span>{/if}
+            {#if !working && !done}<span>{$t(summary.agents.length === 1 ? '{count} agent' : '{count} agents', { count: numbers.format(summary.agents.length) })}</span>{/if}
             {#if age}
               <time
                 datetime={new Date(summary.lastActiveAt).toISOString()}
-                title={`Last agent activity: ${new Date(summary.lastActiveAt).toLocaleString()}`}
-                aria-label={`Last agent activity ${new Date(summary.lastActiveAt).toLocaleString()}`}
+                title={$t('Last agent activity: {time}', { time: lastActive })}
+                aria-label={$t('Last agent activity {time}', { time: lastActive })}
               >{age}</time>
             {/if}
           </span>
@@ -559,16 +570,16 @@
         {/if}
         {@render workspaceTabs(workspace)}
         {#if tree.children.length}
-          <div class="workspace-worktree-list" role="group" aria-label={`${workspace.label} worktrees`}>
+          <div class="workspace-worktree-list" role="group" aria-label={$t('{name} worktrees', { name: workspace.label })}>
             {#each tree.children as child (child.key)}
               {@const childPath = informativePath(relayPath(child.relayId, child.cwd), child.label)}
-              <section class="workspace-worktree-card" aria-label={`${child.label} worktree`}>
+              <section class="workspace-worktree-card" aria-label={$t('{name} worktree', { name: child.label })}>
                 <header>
                   <span>
                     <strong>{child.label}</strong>
                     {#if childPath}{@render pathRow(childPath)}{/if}
                   </span>
-                  <span>{child.tabCount} {child.tabCount === 1 ? 'tab' : 'tabs'}</span>
+                  <span>{$t(child.tabCount === 1 ? '{count} tab' : '{count} tabs', { count: numbers.format(child.tabCount) })}</span>
                 </header>
                 {@render workspaceTabs(child)}
               </section>
@@ -580,50 +591,50 @@
   </div>
 {/snippet}
 
-<main class="agent-list" aria-label="Agents">
+<main class="agent-list" aria-label={$t('Agents')}>
   {#if serverFilterVisible}
-    <div class="server-filters" role="group" aria-label="Show servers">
+    <div class="server-filters" role="group" aria-label={$t('Show servers')}>
       {#each allRelays as relay (relay.id)}
         {@const waiting = hiddenNeedsAttention(relay.id)}
         <Button
           variant="secondary"
           aria-pressed={!hidden.includes(relay.id)}
           onclick={() => setServerHidden(relay.id, !hidden.includes(relay.id))}
-        >{serverFilterLabel(relay)}{#if waiting}<span class="section-count" role="img" aria-label={`${waiting} need attention while hidden`}>{waiting}</span>{/if}</Button>
+        >{serverFilterLabel(relay)}{#if waiting}<span class="section-count" role="img" aria-label={$t('{count} need attention while hidden', { count: numbers.format(waiting) })}>{numbers.format(waiting)}</span>{/if}</Button>
       {/each}
     </div>
   {/if}
   {#each unavailableRelays as relay (relay.id)}
     {@const inventory = connections.get(relay.id)?.inventory}
-    <section class="inventory-warning" role="status" aria-label={`${relay.label} agent inventory unavailable`}>
-      <strong>{relay.label} is connected, but its Herdr agent inventory is unavailable.</strong>
-      <span>{inventory?.message || 'Refresh after checking Herdr on that computer.'}</span>
-      {#if inventory?.stale}<span>Previously reported agents are shown as stale.</span>{/if}
+    <section class="inventory-warning" role="status" aria-label={$t('{name} agent inventory unavailable', { name: relay.label })}>
+      <strong>{$t('{name} is connected, but its Herdr agent inventory is unavailable.', { name: relay.label })}</strong>
+      <span>{$t(inventory?.message || 'Refresh after checking Herdr on that computer.')}</span>
+      {#if inventory?.stale}<span>{$t('Previously reported agents are shown as stale.')}</span>{/if}
     </section>
   {/each}
 
   {#if serverFilterVisible && !relays.length}
-    <div class="empty-state" role="status">All servers are hidden.</div>
+    <div class="empty-state" role="status">{$t('All servers are hidden.')}</div>
   {:else if !agents.length && !relays.length}
     <div class="empty-state">
       <span class="empty-icon" aria-hidden="true">🐑</span>
       <h2>Herdr Mobile Relay</h2>
-      <p>Monitor and approve agents from your phone.</p>
+      <p>{$t('Monitor and approve agents from your phone.')}</p>
       <ol>
-        <li>Run a relay on each computer.</li>
-        <li>Give each computer its own <code>wss://</code> URL.</li>
-        <li>Use each computer’s setup QR code or add the relay in Settings.</li>
+        <li>{$t('Run a relay on each computer.')}</li>
+        <li>{schemeIntro}<code>wss://</code>{schemeTail}</li>
+        <li>{$t('Use each computer’s setup QR code or add the relay in Settings.')}</li>
       </ol>
       <div><ScanSetupCode /></div>
     </div>
   {:else if !agents.length && startingRelays.length}
-    <div class="empty-state" role="status">Loading agents…</div>
+    <div class="empty-state" role="status">{$t('Loading agents…')}</div>
   {:else if !agents.length && readyRelays.length}
-    <div class="empty-state" role="status">No chat agents are running.</div>
+    <div class="empty-state" role="status">{$t('No chat agents are running.')}</div>
   {:else if !agents.length && deferredRelays.length === relays.length}
     <div class="empty-state" role="status">
-      <p>Add Herdr to the Home Screen, then open it there to finish pairing.</p>
-      <p>This browser tab keeps the setup link unused so the installed app can redeem it.</p>
+      <p>{$t('Add Herdr to the Home Screen, then open it there to finish pairing.')}</p>
+      <p>{$t('This browser tab keeps the setup link unused so the installed app can redeem it.')}</p>
       {#each deferredRelays as relay (relay.id)}
         <div role="group" aria-label={relay.label}>
           <PairDeferredRelay relayId={relay.id} onPair={(id) => relayStore.pairDeferredRelay(id)} />
@@ -631,7 +642,7 @@
       {/each}
     </div>
   {:else if !agents.length && !unavailableRelays.length}
-    <div class="empty-state" role="status">Waiting for relays…</div>
+    <div class="empty-state" role="status">{$t('Waiting for relays…')}</div>
   {/if}
 
   {#each pinnedGroups as group (group)}
@@ -640,8 +651,8 @@
     {#if visible.length}
       <section class="agent-section" aria-labelledby={`section-${group}`}>
         <h2 id={`section-${group}`} class="section-heading">
-          <StatusMark {...mark} label={undefined} />{mark.label}
-          <span class="section-count" aria-hidden="true">{visible.length}</span>
+          <StatusMark {...mark} label={undefined} />{$t(mark.label)}
+          <span class="section-count" aria-hidden="true">{numbers.format(visible.length)}</span>
         </h2>
         {@render agentGrid(visible, false)}
       </section>
@@ -651,7 +662,7 @@
   {#if doneWorkspaces.length}
     <section class="agent-section done-section" aria-labelledby="section-done">
       <h2 id="section-done" class="section-heading">
-        <StatusMark {...agentStatusMarks.done} label={undefined} />Done
+        <StatusMark {...agentStatusMarks.done} label={undefined} />{$t('Done')}
         <span class="section-count">{newResultCount(doneAgents.length)}</span>
       </h2>
       {@render workspaceGrid(doneWorkspaces, true, 'done')}
@@ -661,8 +672,8 @@
   {#if workingWorkspaces.length}
     <section class="agent-section working-section" aria-labelledby="section-working">
       <h2 id="section-working" class="section-heading">
-        <StatusMark {...agentStatusMarks.working} label={undefined} />Working
-        <span class="section-count" aria-hidden="true">{workingAgents.length}</span>
+        <StatusMark {...agentStatusMarks.working} label={undefined} />{$t('Working')}
+        <span class="section-count" aria-hidden="true">{numbers.format(workingAgents.length)}</span>
       </h2>
       {@render workspaceGrid(workingWorkspaces, true, 'working')}
     </section>
@@ -671,15 +682,15 @@
   {#if idleWorkspaces.length}
     <section class="agent-section workspace-section" aria-labelledby="workspace-section-title">
       <h2 id="workspace-section-title" class="section-heading">
-        <StatusMark {...agentStatusMarks.ready} label={undefined} />Idle
-        <span class="section-count" aria-hidden="true">{idleWorkspaces.length}</span>
+        <StatusMark {...agentStatusMarks.ready} label={undefined} />{$t('Idle')}
+        <span class="section-count" aria-hidden="true">{numbers.format(idleWorkspaces.length)}</span>
       </h2>
       {@render workspaceGrid(idleWorkspaces, idleWorkspaces.length === 1, 'idle')}
     </section>
   {/if}
 
   {#if mixedWorkspaces.length}
-    <section class="agent-section workspace-section" aria-label="Workspaces">
+    <section class="agent-section workspace-section" aria-label={$t('Workspaces')}>
       {@render workspaceGrid(mixedWorkspaces, mixedWorkspaces.length === 1, 'mixed')}
     </section>
   {/if}

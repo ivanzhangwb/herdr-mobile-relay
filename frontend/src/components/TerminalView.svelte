@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import PromptComposer from '$components/PromptComposer.svelte';
   import TerminalKeys, { type QueuedKeyCommand } from '$components/TerminalKeys.svelte';
@@ -288,12 +289,12 @@
       }
     }
     if (!matchingFrame || waitingForResizedFrame) {
+      const message = waitingForResizedFrame ? $t('Resizing terminal…') : $t('Loading…');
       untrack(() => {
         if (!waitingForResizedFrame) {
           pendingResizeStick = null;
           pendingResizeAnchor = null;
         }
-        const message = waitingForResizedFrame ? 'Resizing terminal…' : 'Loading…';
         const rendered = renderTerminalContent(message, 'plain');
         displayed = rendered.display;
         renderedHtml = rendered.html;
@@ -1012,7 +1013,7 @@
 {#snippet manualInputTrigger()}
   {#if manualInputOffered}
     <div class="manual-input-trigger" bind:this={manualInputTriggerHost}>
-      <Button variant="secondary" size="sm" aria-label="Keyboard" title="Type into the terminal" disabled={manualInputBusy || manualInputLoading}
+      <Button variant="secondary" size="sm" aria-label={$t('Keyboard')} title={$t('Type into the terminal')} disabled={manualInputBusy || manualInputLoading}
         onclick={() => { void terminalInputMode?.enter(); }}><KeyboardIcon /></Button>
     </div>
   {/if}
@@ -1022,10 +1023,10 @@
   class:question-only={questionMode && !manualInput}
   class:find-open={findOpen}
   class="terminal-view"
-  aria-label={`${questionMode ? 'Questions' : 'Terminal'} for ${agent.project || agent.name || agent.agent || 'agent'}`}
+  aria-label={$t(questionMode ? 'Questions for {name}' : 'Terminal for {name}', { name: agent.project || agent.name || agent.agent || $t('agent') })}
 >
   {#if readOnly}
-    <p class="key-feedback" role="status">Reader access is read only. Use a controller device to send input or answer prompts.</p>
+    <p class="key-feedback" role="status">{$t('Reader access is read only. Use a controller device to send input or answer prompts.')}</p>
   {/if}
   {#if questionMode && !manualInput}
     <AgentInteraction {agent} responding={responding.has(agent.pane_id)} blocked={inputBlocked} />
@@ -1049,7 +1050,7 @@
     style={terminalContentStyle}
     bind:this={terminalElement}
     role="log"
-    aria-label="Agent terminal output"
+    aria-label={$t('Agent terminal output')}
     onscroll={handleScroll}
     onscrollcapture={syncWideGridScroll}
   >
@@ -1079,23 +1080,23 @@
     <div hidden={manualInput}>
     {#if !questionMode && !manualInput}<TerminalKeys queue={keyQueue} bind:this={terminalKeys} {agent} {readOnly} blocked={sendingFilter || inputBlocked} bind:sending={keySending} extra={manualInputTrigger} />{/if}
     {#key JSON.stringify(targetRefForAgent(agent))}
-      <PromptComposer {agent} {frame} {readOnly} dispatchBlocked={manualInput ? 'Check terminal input delivery before sending.' : dispatchBlocked}
+      <PromptComposer {agent} {frame} {readOnly} dispatchBlocked={manualInput ? $t('Check terminal input delivery before sending.') : dispatchBlocked}
         blockExplained={manualInput} attachmentsBlocked={inputLocked}
         {submitAdapter} bind:sending={sendingPrompt}
-        placeholder={terminalTextMode ? 'Type filter text…' : 'Type a reply…'}
-        submitLabel={terminalTextMode ? 'Send filter text' : 'Send prompt'} />
+        placeholder={terminalTextMode ? $t('Type filter text…') : $t('Type a reply…')}
+        submitLabel={terminalTextMode ? $t('Send filter text') : $t('Send prompt')} />
     {/key}
-    {#if lease.error}<p class="upload-status error" role="alert">{lease.error}</p>{/if}
+    {#if lease.error}<p class="upload-status error" role="alert">{$t(lease.error)}</p>{/if}
     {#if historyTruncated}
-      <p class="upload-status" role="status">Older terminal history is not shown; this pane response was limited.</p>
+      <p class="upload-status" role="status">{$t('Older terminal history is not shown; this pane response was limited.')}</p>
     {/if}
 
     {#if visibleTerminalMenu}
-      <section class="generic-menu-actions" aria-label={`Terminal menu: ${visibleTerminalMenu.title}`} aria-busy={keySending}>
+      <section class="generic-menu-actions" aria-label={$t('Terminal menu: {title}', { title: visibleTerminalMenu.title })} aria-busy={keySending}>
         <header>
           <strong>{visibleTerminalMenu.title}</strong>
-          <span>Detected from terminal key hints</span>
-          <button type="button" aria-label="Dismiss detected menu actions" onclick={() => { dismissedMenuSignature = visibleTerminalMenu.signature; }}>×</button>
+          <span>{$t('Detected from terminal key hints')}</span>
+          <button type="button" aria-label={$t('Dismiss detected menu actions')} onclick={() => { dismissedMenuSignature = visibleTerminalMenu.signature; }}>×</button>
         </header>
         <div>
           {#each visibleTerminalMenu.actions as action (action.keys.join('+'))}

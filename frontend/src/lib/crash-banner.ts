@@ -1,3 +1,6 @@
+import { get } from 'svelte/store';
+import { t } from './i18n';
+
 /**
  * Phones have no console. An uncaught exception on the phone previously
  * vanished, leaving symptoms like a button that "does nothing" with no way to
@@ -28,7 +31,7 @@ function show(message: string): void {
       });
       document.body.append(banner);
     }
-    banner.textContent = `${banner.textContent ? `${banner.textContent}\n` : 'App error (tap to dismiss)\n'}${text}`;
+    banner.textContent = `${get(t)('App error (tap to dismiss)')}\n${[...seen].join('\n')}`;
   } catch {
     // Reporting must never take the app down further.
   }
@@ -52,10 +55,11 @@ export function reportUncaughtErrors(): void {
     // origin, which on a phone means a Safari extension or content blocker,
     // never the app's own same-origin module. There is nothing to show.
     if (event.message === 'Script error.' && !event.filename) return;
-    show(String(event.error?.stack || event.message || event.error || 'Unknown error'));
+    show(String(event.error?.stack || event.message || event.error || get(t)('Unknown error')));
   });
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason as { stack?: string } | undefined;
-    show(`Unhandled rejection: ${String(reason?.stack || reason || 'unknown')}`);
+    const translate = get(t);
+    show(translate('Unhandled rejection: {reason}', { reason: String(reason?.stack || reason || translate('unknown')) }));
   });
 }

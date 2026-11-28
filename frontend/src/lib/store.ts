@@ -1,6 +1,8 @@
 import { get, writable } from 'svelte/store';
 import { base64Encode, base64UrlEncode } from './base64url';
 import { isRecord } from './record';
+import { localStorageAccess, startupStorage } from './startup-storage';
+import { english, type TranslationValues } from './i18n';
 import { releasePendingResources, resetPendingDeadline, registerPendingOperation } from './pending-operations';
 import { dispatchFlag } from './composer';
 import { inputContextIdentity } from './input-target-state';
@@ -280,7 +282,7 @@ class RelayStore {
   private hiddenSince = 0;
   private toastId = 0;
   private pushConfigHandler: ((relayId: string) => void) | null = null;
-  private readonly deviceCredentials = new BrowserDeviceCredentialStore(localStorage);
+  private readonly deviceCredentials = new BrowserDeviceCredentialStore(localStorageAccess);
 
   constructor() {
     let previousRefreshInterval = get(terminalRefreshInterval);
@@ -300,7 +302,7 @@ class RelayStore {
     const setup = quickSetupConfig(location);
     const invitation = quickSetupInvitation(location);
     const imported = importQuickSetup(relays, location);
-    if (imported) {
+    if (imported && startupStorage) {
       clearChangedRelayPreviews(relays, imported);
       relays = imported;
       const relay = setup ? this.relayForSetup(relays, setup) : undefined;
@@ -309,7 +311,7 @@ class RelayStore {
         const deferred = this.shouldDeferPairing(location, pairingAccepted);
         this.applyPairingDeferral(relay, location, deferred);
         if (deferred) {
-          this.showToast(PAIRING_DEFERRED_MESSAGE);
+          this.showLocalizedToast(PAIRING_DEFERRED_MESSAGE);
         } else if (invitation && !pairingAccepted) {
           try {
             this.deviceCredentials.saveInvitation(relay.id, invitation);
@@ -398,7 +400,7 @@ class RelayStore {
     const setup = quickSetupConfig(location);
     const relay = setup ? this.relayForSetup(get(this.relayConfigs), setup) : undefined;
     if (!this.deferredPairingRelays.has(relayId) || relay?.id !== relayId) {
-      this.showToast('Open the invitation link again.', true);
+      this.showLocalizedToast('Open the invitation link again.', true);
       return false;
     }
     this.deferredPairingRelays.delete(relayId);
@@ -413,12 +415,13 @@ class RelayStore {
       }
     } catch (error) {
       this.deferredPairingRelays.add(relayId);
-      this.showToast(error instanceof Error ? error.message : 'Could not save browser pairing.', true);
+      if (error instanceof Error) this.showToast(error.message, true);
+      else this.showLocalizedToast('Could not save browser pairing.', true);
       return false;
     }
     history.replaceState(history.state, '', location.pathname + location.search);
     this.connectRelay(relay);
-    this.showToast('Pairing this browser as its own device.');
+    this.showLocalizedToast('Pairing this browser as its own device.');
     return true;
   }
 
@@ -455,7 +458,7 @@ class RelayStore {
     }
     if (connect && !preserveConnection) this.connectAll(true);
     if (!preserveConnection) {
-      this.showToast(deferred
+      this.showLocalizedToast(deferred
         ? PAIRING_DEFERRED_MESSAGE
         : invitation ? 'Device invitation imported.' : 'Relay added from the setup link.');
     }
@@ -524,7 +527,7 @@ class RelayStore {
     this.activitiesValue = this.activitiesValue.filter((activity) => activity.relay_id !== id);
     this.activities.set(this.activitiesValue);
     if (clearPaneAgentViewOverridesForRelay(id) === 'unavailable') {
-      this.showToast('Could not clear saved pane view preferences on this device.', true);
+      this.showLocalizedToast('Could not clear saved pane view preferences on this device.', true);
     }
     // Server ids derive from label and URL, so a re-paired computer would
     // otherwise come back hidden.
@@ -609,7 +612,7 @@ class RelayStore {
     connection.pairingRequired = true;
     this.connectionsValue.set(relay.id, connection);
     this.emitConnections();
-    this.showToast(`${relay.label} needs pairing. Import a device invitation link.`, true);
+    this.showLocalizedToast('{relay} needs pairing. Import a device invitation link.', true, { relay: relay.label });
   }
 
   private newConnection(relay: RelayConfig): RelayConnection {
@@ -734,7 +737,7 @@ class RelayStore {
       clearTimeout(connection.reconnectTimer ?? undefined);
       connection.reconnectTimer = null;
       this.emitConnections();
-      this.showToast(`${relay.label} refused this device. Import a new invitation link.`, true);
+      this.showLocalizedToast('{relay} refused this device. Import a new invitation link.', true, { relay: relay.label });
       return;
     }
     this.emitConnections();
@@ -2008,7 +2011,7 @@ class RelayStore {
     if (!pending || pending.relayId !== relayId) return;
     if (result.phase === 'accepted') {
       if (pending.action === 'agent_start') {
-        this.showToast('Start accepted; waiting for confirmation…');
+        this.showLocalizedToast('Start accepted; waiting for confirmation…');
         return;
       }
       // The relay already acted; give the final confirmation its own window
@@ -2018,7 +2021,7 @@ class RelayStore {
         this.pendingRequests.delete(result.request_id);
         pending.reject(dispatchedUnknownError('Relay confirmation timed out'));
       }, ACCEPTED_COMMAND_TIMEOUT_MS);
-      this.showToast('Command accepted; waiting for agent…');
+      this.showLocalizedToast('Command accepted; waiting for agent…');
       return;
     }
     releasePendingResources(pending);
@@ -2236,7 +2239,7 @@ class RelayStore {
     if (index < 0) return false;
     const label = choice || approvalOptions(agent)[index] || '';
     if (!label || !agent.approval_fingerprint) {
-      this.showToast('This approval no longer has an exact verified identity.', true);
+      this.showLocalizedToast('This approval no longer has an exact verified identity.', true);
       return false;
     }
     this.markResponding(agent.pane_id);
@@ -2251,10 +2254,8 @@ class RelayStore {
         event_id: agent.event_id || '',
         approval_fingerprint: agent.approval_fingerprint,
       }, 12_000);
-      this.showToast(result.phase === 'unconfirmed'
-        ? 'Accepted; agent still appears blocked.'
-        : `Confirmed: ${label}`,
-      );
+      if (result.phase === 'unconfirmed') this.showLocalizedToast('Accepted; agent still appears blocked.');
+      else this.showLocalizedToast('Confirmed: {choice}', false, { choice: label });
       return true;
     } catch (error) {
       this.clearResponding(agent.pane_id);
@@ -2633,6 +2634,10 @@ class RelayStore {
 
   showToast(message: string, error = false): void {
     this.toast.set({ id: ++this.toastId, message, error });
+  }
+
+  showLocalizedToast(source: string, error = false, values?: TranslationValues): void {
+    this.toast.set({ id: ++this.toastId, message: english(source, values), error, translation: { source, values } });
   }
 
   private emitConnections(): void {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { tick } from 'svelte';
   import Button from '$components/ui/Button.svelte';
   import { CommandError } from '$lib/command-error';
@@ -18,6 +19,8 @@
 
   const { drafts, dirtyDrafts } = createQuestionDraftCache();
   const OTHER_CHOICE = 'other';
+  const submitLabels = ['Next', 'Submit', 'Continue'];
+  const otherPlaceholders = ['Type an answer', 'Type your own answer', 'Optional notes', 'Other answer'];
 
   let {
     agent,
@@ -35,12 +38,20 @@
   const singleChoice = $state<{ value: number | typeof OTHER_CHOICE | null }>({ value: null });
   let activeKey = '';
   let formElement: HTMLFormElement;
+  const submitLabel = $derived.by(() => {
+    const label = interaction.submit_label || 'Submit';
+    return submitLabels.includes(label) ? $t(label) : label;
+  });
+  const otherPlaceholder = $derived.by(() => {
+    const placeholder = interaction.other?.placeholder || 'Other answer';
+    return otherPlaceholders.includes(placeholder) ? $t(placeholder) : placeholder;
+  });
   let progress = $derived.by(() => {
     const current = interaction.question_index;
     const total = interaction.question_total;
     if (typeof current !== 'number' || typeof total !== 'number') return '';
     if (!Number.isInteger(current) || !Number.isInteger(total) || current < 1 || current > total) return '';
-    return `Question ${current} of ${total}`;
+    return $t('Question {current} of {total}', { current, total });
   });
 
   function applyDraft(next: QuestionDraft) {
@@ -106,14 +117,14 @@
     const fresh = returnedInteraction(error);
     if (fresh) relayStore.applyQuestionInteraction(agent, fresh);
     const [message, isError] = answered ? answerFailureToast(error, fresh, answered) : [error.message, true];
-    relayStore.showToast(message, isError);
+    relayStore.showToast($t(message), isError);
   }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (responding || blocked) return;
     if (!questionSubmitAllowed(interaction, draft)) {
-      relayStore.showToast('Complete the question first.', true);
+      relayStore.showToast($t('Complete the question first.'), true);
       return;
     }
     const answered = interaction;
@@ -127,14 +138,14 @@
         dirtyDrafts.delete(submittedKey);
         drafts.delete(submittedKey);
         relayStore.applyQuestionInteraction(agent, next);
-        relayStore.showToast('Answer saved.');
+        relayStore.showToast($t('Answer saved.'));
       } else if (result.phase === 'confirmed' && final) {
         dirtyDrafts.delete(submittedKey);
         drafts.delete(submittedKey);
         relayStore.applyQuestionInteraction(agent, null);
-        relayStore.showToast('Answers submitted.');
+        relayStore.showToast($t('Answers submitted.'));
       } else {
-        handleQuestionError(unexpectedResult('Unexpected question result.', next));
+        handleQuestionError(unexpectedResult($t('Unexpected question result.'), next));
       }
     } catch (caught) {
       handleQuestionError(caught, answered);
@@ -150,13 +161,13 @@
       if (result.phase !== 'navigated' || !prior) {
         throw unexpectedResult(
           result.phase === 'unconfirmed'
-            ? 'The agent still shows the same question; try again.'
-            : 'No previous question returned.',
+            ? $t('The agent still shows the same question; try again.')
+            : $t('No previous question returned.'),
           prior,
         );
       }
       relayStore.applyQuestionInteraction(agent, prior);
-      relayStore.showToast('Opened previous question.');
+      relayStore.showToast($t('Opened previous question.'));
     } catch (caught) {
       handleQuestionError(caught);
     }
@@ -168,7 +179,7 @@
       await relayStore.clarifyQuestion(agent, interaction);
       relayStore.clearResponding(agent.pane_id);
       relayStore.applyQuestionInteraction(agent, null);
-      relayStore.showToast('Question chat opened.');
+      relayStore.showToast($t('Question chat opened.'));
     } catch (caught) {
       handleQuestionError(caught);
     }
@@ -199,7 +210,7 @@
           />
         {/if}
         <span>
-          <strong>{option.label || `Option ${position + 1}`}</strong>
+          <strong>{option.label || $t('Option {count}', { count: position + 1 })}</strong>
           {#if option.summary?.length}
             <small>{#each option.summary as entry, row (row)}<span><strong>{row + 1}. {entry.q}:</strong> {entry.a}</span>{/each}</small>
           {:else if option.description}<small>{option.description}</small>{/if}
@@ -212,7 +223,7 @@
           id="question-other-toggle"
           type="checkbox"
           checked={draft.otherSelected}
-          aria-label={interaction.other?.label || 'Other'}
+          aria-label={interaction.other?.label || $t('Other')}
           onchange={(event) => chooseOther(event.currentTarget.checked)}
         />
       {:else}
@@ -222,28 +233,28 @@
           name="question-answer"
           value={OTHER_CHOICE}
           bind:group={singleChoice.value}
-          aria-label={interaction.other?.label || 'Other'}
+          aria-label={interaction.other?.label || $t('Other')}
           onchange={(event) => chooseOther(event.currentTarget.checked)}
         />
       {/if}
-      <label for="question-other-toggle">{interaction.other?.label || 'Other'}</label>
+      <label for="question-other-toggle">{interaction.other?.label || $t('Other')}</label>
       <input
         class="question-other-input"
         value={draft.otherText}
         maxlength="100000"
-        aria-label={interaction.other?.placeholder || 'Other answer'}
-        placeholder={interaction.other?.placeholder || 'Other answer'}
+        aria-label={otherPlaceholder}
+        placeholder={otherPlaceholder}
         onfocus={() => { if (!draft.otherSelected) chooseOther(true); }}
         oninput={(event) => changeOther(event.currentTarget.value)}
       />
     </div>{/if}
   </fieldset>
   <div class="question-actions">
-    {#if interaction.can_go_back}<Button type="button" variant="secondary" disabled={responding || blocked} onclick={previous}>← Previous</Button>{/if}
-    <Button type="submit" disabled={responding || blocked || !questionSubmitAllowed(interaction, draft)}>{interaction.submit_label || 'Submit'}</Button>
-    {#if interaction.can_chat && !interaction.other}<Button type="button" variant="trust" disabled={responding || blocked} onclick={chat}>Chat about this</Button>{/if}
+    {#if interaction.can_go_back}<Button type="button" variant="secondary" disabled={responding || blocked} onclick={previous}>{$t('← Previous')}</Button>{/if}
+    <Button type="submit" disabled={responding || blocked || !questionSubmitAllowed(interaction, draft)}>{submitLabel}</Button>
+    {#if interaction.can_chat && !interaction.other}<Button type="button" variant="trust" disabled={responding || blocked} onclick={chat}>{$t('Chat about this')}</Button>{/if}
   </div>
   <p class="question-status" aria-live="polite">
-    {blocked ? 'Inspect terminal delivery before sending.' : responding ? 'Waiting for agent…' : interaction.kind === 'multi_select' ? 'Selections are sent when you submit.' : 'Choose one answer.'}
+    {blocked ? $t('Inspect terminal delivery before sending.') : responding ? $t('Waiting for agent…') : interaction.kind === 'multi_select' ? $t('Selections are sent when you submit.') : $t('Choose one answer.')}
   </p>
 </form>

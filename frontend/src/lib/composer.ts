@@ -1,6 +1,7 @@
 import { agentKind, agentStatusGroup, type AgentKind } from './agents';
 import { SLASH_COMMAND_NAME } from './wire-normalizers';
 import type { Agent, SlashCommand } from './types';
+import type { Translate } from './i18n';
 
 export function promptSlashCommand(text: string): string {
   const command = text.trimStart().split(/\s/, 1)[0];
@@ -17,13 +18,13 @@ export function matchSlashCommands(commands: SlashCommand[], query: string | nul
 
 const steeringKinds = new Set<AgentKind>(['claude', 'codex', 'pi', 'omp', 'opencode']);
 
-export function busySendHint(agent: Agent, agentName: string) {
+export function busySendHint(agent: Agent, agentName: string, translate: Translate) {
   const kind = agentKind(agent.agent);
   if (!kind || !steeringKinds.has(kind) || agentStatusGroup(agent) !== 'working') return;
   return {
-    placeholder: 'Adds to task',
-    description: `${agentName} is working. Send adds this to its current task.`,
-    sentMessage: `Sent. ${agentName} will read it during its current task.`,
+    placeholder: translate('Adds to task'),
+    description: translate('{name} is working. Send adds this to its current task.', { name: agentName }),
+    sentMessage: translate('Sent. {name} will read it during its current task.', { name: agentName }),
   };
 }
 

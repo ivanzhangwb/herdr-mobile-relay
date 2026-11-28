@@ -109,6 +109,11 @@ update notice. On other pages, use **Back** for the previous screen or
 
 ## Settings
 
+Choose **English** or **简体中文** under **App Language**. The first launch uses
+Simplified Chinese for a Chinese browser language and English for other
+languages. A manual choice takes effect immediately and is saved in this
+browser or installed app. **Read Aloud** has its own language setting.
+
 **Search settings** at the top of the page filters the controls by their
 labels, not their values. For example, type “lease terminal” to find
 **Lease Terminal Height**. Clear the field to see every setting again. The

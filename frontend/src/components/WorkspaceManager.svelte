@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '$lib/i18n';
   import { pathBase } from '$lib/paths';
   import { createReorderHold } from '$lib/reorder-hold';
   import { createReorderDrag, measureReorderSlots } from '$lib/reorder-drag.svelte';
@@ -21,6 +22,7 @@
   const agents = relayStore.agents;
   let { readOnlyRelayIds = new Set<string>() }: { readOnlyRelayIds?: Set<string> } = $props();
 
+  const numbers = $derived(new Intl.NumberFormat($locale));
   let relayId = $state('');
   let loadedRelay = '';
   let cwd = $state('');
@@ -28,8 +30,9 @@
   let directoryOpen = $state(false);
   let createOpen = $state(false);
   let busy = $state(false);
-  let status = $state('');
-  let error = $state(false);
+  let status = $state<{ source: string; failed: boolean; values?: { name: string } | { error: string } } | null>(null);
+  const statusMessage = $derived(status ? $t(status.source, status.values && 'error' in status.values
+    ? { error: $t(status.values.error) } : status.values) : '');
   let renamingId = $state('');
   let renameLabel = $state('');
   let renameInput = $state<HTMLInputElement | null>(null);
@@ -164,10 +167,9 @@
     (caught) => setStatus((caught as Error).message, true),
   );
 
-  function setStatus(message: string, failed = false) {
-    status = message;
-    error = failed;
-    if (message) relayStore.showToast(message, failed);
+  function setStatus(source: string, failed = false, values?: { name: string } | { error: string }) {
+    status = source ? { source, failed, values } : null;
+    if (statusMessage) relayStore.showToast(statusMessage, failed);
   }
 
   /**
@@ -198,7 +200,7 @@
     busy = true;
     try {
       await workspaceCommands.createWorkspace(relayId, cwd, label.trim());
-      setStatus(`Created workspace ${label.trim()}.`);
+      setStatus('Created workspace {name}.', false, { name: label.trim() });
       label = '';
       closeCreateWorkspace();
     } catch (caught) {
@@ -206,7 +208,7 @@
         // Leaving the dialog primed with the same values invites a blind
         // retry that can create the workspace twice.
         closeCreateWorkspace();
-        setStatus(`${(caught as Error).message} Check the workspace list before retrying.`, true);
+        setStatus('{error} Check the workspace list before retrying.', true, { error: (caught as Error).message });
       } else {
         setStatus((caught as Error).message, true);
       }
@@ -237,7 +239,7 @@
     busy = true;
     try {
       await workspaceCommands.renameWorkspace(workspace, renameLabel.trim());
-      setStatus(`Renamed workspace to ${renameLabel.trim()}.`);
+      setStatus('Renamed workspace to {name}.', false, { name: renameLabel.trim() });
       await finishRename();
     } catch (caught) {
       setStatus((caught as Error).message, true);
@@ -337,7 +339,7 @@
         beforeWorkspaceID,
         legacyInsertIndex,
       );
-      setStatus(`Moved ${tree.workspace.label}.`);
+      setStatus('Moved {name}.', false, { name: tree.workspace.label });
     } catch (caught) {
       pendingWorkspaceOrder = null;
       setStatus((caught as Error).message, true);
@@ -407,10 +409,10 @@
         await workspaceCommands.closeWorkspace(action.workspace, action.kind === 'close_group'
           ? { closeGroup: true, expectedWorkspaceIds: action.workspaceIDs }
           : undefined);
-        setStatus(`Closed workspace${action.kind === 'close_group' ? ' group' : ''} ${action.workspace.label}.`);
+        setStatus(action.kind === 'close_group' ? 'Closed workspace group {name}.' : 'Closed workspace {name}.', false, { name: action.workspace.label });
       } else {
         await workspaceCommands.removeWorktree(action.workspace, action.force);
-        setStatus(`Removed worktree ${action.workspace.label}.`);
+        setStatus('Removed worktree {name}.', false, { name: action.workspace.label });
       }
       cancelConfirm();
     } catch (caught) {
@@ -517,7 +519,7 @@
         base: base.trim(),
         label: worktreeLabel.trim(),
       });
-      setStatus(`Created worktree ${branch.trim()}.`);
+      setStatus('Created worktree {name}.', false, { name: branch.trim() });
       branch = '';
       base = '';
       worktreeLabel = '';
@@ -526,7 +528,7 @@
       if (ambiguousOutcome(caught)) {
         // The worktree may exist despite the lost confirmation; refreshing
         // the listing shows the truth instead of inviting a duplicate.
-        setStatus(`${(caught as Error).message} Check the worktree list before retrying.`, true);
+        setStatus('{error} Check the worktree list before retrying.', true, { error: (caught as Error).message });
         await refreshWorktrees(workspace);
       } else {
         setStatus((caught as Error).message, true);
@@ -542,12 +544,12 @@
     busy = true;
     try {
       await workspaceCommands.openWorktree(workspace, { path });
-      setStatus(`Opened worktree ${labelValue}.`);
+      setStatus('Opened worktree {name}.', false, { name: labelValue });
       await refreshWorktrees(workspace);
     } catch (caught) {
       if (ambiguousOutcome(caught)) {
         // Opening creates a workspace; a blind retry can open it twice.
-        setStatus(`${(caught as Error).message} Check the workspace list before retrying.`, true);
+        setStatus('{error} Check the workspace list before retrying.', true, { error: (caught as Error).message });
         await refreshWorktrees(workspace);
       } else {
         setStatus((caught as Error).message, true);
@@ -566,17 +568,18 @@
   <article class:nested-workspace={nested} class="workspace-management-card">
     {#if renamingId === workspace.workspace_id}
       <form class="form-stack" onsubmit={(event) => renameWorkspace(event, workspace)}>
-        <label for={`workspace-rename-${workspace.workspace_id}`}>Workspace label</label>
+        <label for={`workspace-rename-${workspace.workspace_id}`}>{$t('Workspace label')}</label>
         <input bind:this={renameInput} id={`workspace-rename-${workspace.workspace_id}`} bind:value={renameLabel} maxlength="128" required autocomplete="off" />
         <div class="button-row">
-          <Button type="submit" disabled={busy || isReadOnly(workspace.relay_id) || !renameLabel.trim()}>Save</Button>
-          <Button variant="ghost" disabled={busy} onclick={finishRename}>Cancel</Button>
+          <Button type="submit" disabled={busy || isReadOnly(workspace.relay_id) || !renameLabel.trim()}>{$t('Save')}</Button>
+          <Button variant="ghost" disabled={busy} onclick={finishRename}>{$t('Cancel')}</Button>
         </div>
       </form>
     {:else}
       {@const checkoutPath = workspace.cwd || workspace.worktree?.checkout_path || ''}
-      {@const shownPath = nested ? informativePath(checkoutPath, workspace.label) : checkoutPath || 'Working directory unavailable'}
-      {@const provenance = workspaceProvenance(workspace, nested)}
+      {@const agentsInWorkspace = agentCount(workspace)}
+      {@const shownPath = nested ? informativePath(checkoutPath, workspace.label) : checkoutPath || $t('Working directory unavailable')}
+      {@const provenance = workspaceProvenance(workspace, nested, $t)}
       <header>
         <span>
           <strong>{workspace.label}</strong>
@@ -587,46 +590,46 @@
             class="workspace-drag-handle"
             type="button"
             disabled={isReadOnly(workspace.relay_id)}
-            aria-label={`Reorder ${workspace.label}`}
+            aria-label={$t('Reorder {name}', { name: workspace.label })}
             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-            title="Hold and drag to reorder; Alt+arrow keys also work."
+            title={$t('Hold and drag to reorder; Alt+arrow keys also work.')}
             onkeydown={(event) => handleWorkspaceOrderKey(event, tree)}
           >⠿</button>
         {/if}
       </header>
       <p class="workspace-management-meta">
-        {workspace.tab_count} {workspace.tab_count === 1 ? 'tab' : 'tabs'} ·
-        {workspace.pane_count} {workspace.pane_count === 1 ? 'pane' : 'panes'} ·
-        {agentCount(workspace)} {agentCount(workspace) === 1 ? 'agent' : 'agents'}
+        {$t(workspace.tab_count === 1 ? '{count} tab' : '{count} tabs', { count: numbers.format(workspace.tab_count) })} ·
+        {$t(workspace.pane_count === 1 ? '{count} pane' : '{count} panes', { count: numbers.format(workspace.pane_count) })} ·
+        {$t(agentsInWorkspace === 1 ? '{count} agent' : '{count} agents', { count: numbers.format(agentsInWorkspace) })}
       </p>
       {#if provenance}
         <p class="workspace-management-meta">{provenance}</p>
       {/if}
       <div class="workspace-management-actions">
-        <Button size="sm" disabled={busy || isReadOnly(workspace.relay_id) || !(workspace.cwd || workspace.worktree?.checkout_path)} onclick={() => startAgent(workspace)}>Start Agent</Button>
+        <Button size="sm" disabled={busy || isReadOnly(workspace.relay_id) || !(workspace.cwd || workspace.worktree?.checkout_path)} onclick={() => startAgent(workspace)}>{$t('Start Agent')}</Button>
         {#if workspaceRenameAvailable}
-          <Button size="sm" variant="secondary" disabled={busy || isReadOnly(workspace.relay_id)} onclick={(event) => beginRename(workspace, event.currentTarget)}>Rename</Button>
+          <Button size="sm" variant="secondary" disabled={busy || isReadOnly(workspace.relay_id)} onclick={(event) => beginRename(workspace, event.currentTarget)}>{$t('Rename')}</Button>
         {/if}
         {#if workspaceManagementAvailable && !workspace.worktree?.is_linked_worktree}
           <Button
             size="sm"
             variant="secondary"
             disabled={busy || !worktreeManagementAvailable}
-            title={worktreeManagementAvailable ? undefined : 'This relay does not support worktree management'}
+            title={worktreeManagementAvailable ? undefined : $t('This relay does not support worktree management')}
             onclick={() => showWorktrees(workspace)}
-          >Worktrees</Button>
+          >{$t('Worktrees')}</Button>
         {/if}
         {#if workspaceManagementAvailable}
-          <Button size="sm" variant="danger" disabled={busy || isReadOnly(workspace.relay_id)} onclick={() => beginConfirm('close', workspace)}>Close</Button>
+          <Button size="sm" variant="danger" disabled={busy || isReadOnly(workspace.relay_id)} onclick={() => beginConfirm('close', workspace)}>{$t('Close')}</Button>
         {/if}
         {#if workspaceManagementAvailable && workspace.worktree?.is_linked_worktree}
           <Button
             size="sm"
             variant="danger"
             disabled={busy || isReadOnly(workspace.relay_id) || !worktreeManagementAvailable}
-            title={worktreeManagementAvailable ? undefined : 'This relay does not support worktree management'}
+            title={worktreeManagementAvailable ? undefined : $t('This relay does not support worktree management')}
             onclick={() => beginConfirm('remove', workspace)}
-          >Remove Worktree</Button>
+          >{$t('Remove Worktree')}</Button>
         {/if}
       </div>
     {/if}
@@ -636,16 +639,16 @@
 <main class="page workspace-manager-page" aria-labelledby="workspace-manager-title">
   <div class="workspace-manager-heading">
     <div>
-      <h2 id="workspace-manager-title">Workspaces</h2>
-      <p>Manage Herdr workspaces and their Git worktrees without changing desktop focus.</p>
+      <h2 id="workspace-manager-title">{$t('Workspaces')}</h2>
+      <p>{$t('Manage Herdr workspaces and their Git worktrees without changing desktop focus.')}</p>
     </div>
   </div>
 
   <Card>
     <div class="form-stack">
-      <label for="workspace-relay">Computer</label>
+      <label for="workspace-relay">{$t('Computer')}</label>
       <select id="workspace-relay" value={relayId} onchange={(event) => selectWorkspaceRelay(event.currentTarget.value)}>
-        {#if !readyRelays.length}<option value="">No compatible relays</option>{/if}
+        {#if !readyRelays.length}<option value="">{$t('No compatible relays')}</option>{/if}
         {#each readyRelays as relay (relay.id)}<option value={relay.id}>{relay.label}</option>{/each}
       </select>
     </div>
@@ -657,27 +660,27 @@
       class="workspace-create-button"
       disabled={!relayId || isReadOnly(relayId) || busy}
       onclick={openCreateWorkspace}
-    >Create Workspace</Button>
+    >{$t('Create Workspace')}</Button>
   </Card>
   {/if}
 
-  <section class="workspace-management-list" aria-label="Herdr workspaces">
+  <section class="workspace-management-list" aria-label={$t('Herdr workspaces')}>
     {#if relayId && !relayWorkspaces.length}
-      <p class="empty-state">No workspaces are open on this computer.</p>
+      <p class="empty-state">{$t('No workspaces are open on this computer.')}</p>
     {/if}
     {#each displayWorkspaceTrees as tree (tree.workspace.workspace_id)}
       <div
         class:workspace-dragging={workspaceDrag.isSource('', tree.workspace.workspace_id)}
         class="workspace-management-slot"
         data-workspace-key={tree.workspace.workspace_id}
-        title={workspaceReorderAvailable ? "Hold to reorder this workspace." : undefined}
+        title={workspaceReorderAvailable ? $t('Hold to reorder this workspace.') : undefined}
         style:transform={workspaceDrag.shift('', tree.workspace.workspace_id) || undefined}
         use:workspaceReorderPress={{ tree }}
       >
         <Card>
           {@render workspacePanel(tree.workspace, false, tree)}
           {#if tree.children.length}
-            <div class="workspace-management-worktrees" aria-label={`${tree.workspace.label} linked worktrees`}>
+            <div class="workspace-management-worktrees" aria-label={$t('{name} linked worktrees', { name: tree.workspace.label })}>
               {#each tree.children as child (child.workspace_id)}
                 {@render workspacePanel(child, true)}
               {/each}
@@ -688,18 +691,18 @@
     {/each}
   </section>
 
-  {#if status}<p class:error class="form-status" role="status">{status}</p>{/if}
+  {#if status}<p class:error={status.failed} class="form-status" role="status">{statusMessage}</p>{/if}
 
 </main>
 
 <AppDialog
   id="workspace-create-dialog"
   bind:open={createOpen}
-  title="Create Workspace"
-  description="Create an empty Herdr workspace with its initial tab. Start an agent later to add a second tab."
+  title={$t('Create Workspace')}
+  description={$t('Create an empty Herdr workspace with its initial tab. Start an agent later to add a second tab.')}
 >
   <form class="form-stack" onsubmit={createWorkspace}>
-    <span id="workspace-cwd-label" class="field-label">Working Directory</span>
+    <span id="workspace-cwd-label" class="field-label">{$t('Working Directory')}</span>
     <DirectoryPicker
       labelId="workspace-cwd-label"
       {connection}
@@ -708,11 +711,11 @@
       bind:open={directoryOpen}
       onselect={directoryLoader.load}
     />
-    <label for="workspace-label">Label</label>
+    <label for="workspace-label">{$t('Label')}</label>
     <input id="workspace-label" bind:value={label} maxlength="128" required autocomplete="off" />
     <div class="button-row">
-      <Button variant="ghost" disabled={busy} onclick={closeCreateWorkspace}>Cancel</Button>
-      <Button type="submit" disabled={busy || !relayId || isReadOnly(relayId) || !cwd || !label.trim()}>Confirm</Button>
+      <Button variant="ghost" disabled={busy} onclick={closeCreateWorkspace}>{$t('Cancel')}</Button>
+      <Button type="submit" disabled={busy || !relayId || isReadOnly(relayId) || !cwd || !label.trim()}>{$t('Confirm')}</Button>
     </div>
   </form>
 </AppDialog>
@@ -720,13 +723,13 @@
 <AppDialog
   id="worktree-manager-dialog"
   bind:open={worktreeOpen}
-  title={worktreeWorkspace ? `${worktreeWorkspace.label} Worktrees` : 'Worktrees'}
-  description={worktreeListing?.source.repo_root || worktreeWorkspace?.cwd || 'List, open, or create Git worktrees.'}
+  title={worktreeWorkspace ? $t('{name} Worktrees', { name: worktreeWorkspace.label }) : $t('Worktrees')}
+  description={worktreeListing?.source.repo_root || worktreeWorkspace?.cwd || $t('List, open, or create Git worktrees.')}
 >
   {#if worktreeLoading}
-    <p role="status">Loading worktrees…</p>
+    <p role="status">{$t('Loading worktrees…')}</p>
   {:else if worktreeError}
-    <p class="error" role="alert">{worktreeError}</p>
+    <p class="error" role="alert">{$t(worktreeError)}</p>
   {:else if worktreeListing && worktreeWorkspace}
     <div class="worktree-list">
       {#each worktreeListing.worktrees as worktree (worktree.path)}
@@ -736,26 +739,26 @@
             <small>{worktree.path}</small>
           </span>
           {#if worktree.open_workspace_id}
-            <span class="worktree-state">Open</span>
+            <span class="worktree-state">{$t('Open')}</span>
           {:else if worktree.is_bare || worktree.is_prunable}
-            <span class="worktree-state">Unavailable</span>
+            <span class="worktree-state">{$t('Unavailable')}</span>
           {:else}
-            <Button size="sm" variant="secondary" disabled={busy || isReadOnly(worktreeWorkspace.relay_id)} onclick={() => openWorktree(worktree.path, worktree.branch || worktree.label)}>Open</Button>
+            <Button size="sm" variant="secondary" disabled={busy || isReadOnly(worktreeWorkspace.relay_id)} onclick={() => openWorktree(worktree.path, worktree.branch || worktree.label)}>{$t('Open')}</Button>
           {/if}
         </article>
       {/each}
     </div>
     <form class="form-stack worktree-create-form" onsubmit={createWorktree}>
-      <h4>Create Worktree</h4>
-      <label for="worktree-branch">Branch</label>
+      <h4>{$t('Create Worktree')}</h4>
+      <label for="worktree-branch">{$t('Branch')}</label>
       <input id="worktree-branch" bind:value={branch} maxlength="512" required autocomplete="off" placeholder="fix/issue-14" />
-      <label for="worktree-base">Base ref <span class="optional">(optional, defaults to HEAD)</span></label>
+      <label for="worktree-base">{$t('Base ref')} <span class="optional">{$t('(optional, defaults to HEAD)')}</span></label>
       <input id="worktree-base" bind:value={base} maxlength="512" autocomplete="off" placeholder="main" />
-      <label for="worktree-label">Workspace label <span class="optional">(optional)</span></label>
+      <label for="worktree-label">{$t('Workspace label')} <span class="optional">{$t('(optional)')}</span></label>
       <input id="worktree-label" bind:value={worktreeLabel} maxlength="128" autocomplete="off" />
       <div class="button-row">
-        <Button variant="ghost" disabled={busy} onclick={closeWorktrees}>Cancel</Button>
-        <Button type="submit" disabled={busy || !worktreeWorkspace || isReadOnly(worktreeWorkspace.relay_id) || !branch.trim()}>Confirm</Button>
+        <Button variant="ghost" disabled={busy} onclick={closeWorktrees}>{$t('Cancel')}</Button>
+        <Button type="submit" disabled={busy || !worktreeWorkspace || isReadOnly(worktreeWorkspace.relay_id) || !branch.trim()}>{$t('Confirm')}</Button>
       </div>
     </form>
   {/if}
@@ -765,24 +768,24 @@
   id="workspace-destructive-dialog"
   bind:open={confirmOpen}
   title={confirming?.kind === 'close_group'
-    ? `Close ${confirming.workspace.label} group?`
+    ? $t('Close {name} group?', { name: confirming.workspace.label })
     : confirming?.kind === 'remove'
-      ? confirming.force ? `Force remove ${confirming.workspace.label}?` : `Remove ${confirming.workspace.label}?`
-      : `Close ${confirming?.workspace.label || 'workspace'}?`}
-  description={confirming?.kind === 'close_group'
+      ? confirming.force ? $t('Force remove {name}?', { name: confirming.workspace.label }) : $t('Remove {name}?', { name: confirming.workspace.label })
+      : $t('Close {name}?', { name: confirming?.workspace.label || $t('workspace') })}
+  description={$t(confirming?.kind === 'close_group'
     ? 'All running panes in the currently open group will close. Group membership can change until the command runs. Git checkouts and branches are not removed.'
     : confirming?.kind === 'remove'
       ? confirming.force
         ? 'The checkout has uncommitted changes. Force removal permanently discards those checkout changes; the Git branch is retained.'
         : 'This closes the Herdr workspace and removes its linked checkout. The Git branch is retained.'
-      : 'Every pane in this workspace will close. Git checkouts are not removed.'}
+      : 'Every pane in this workspace will close. Git checkouts are not removed.')}
 >
   {#if confirming?.kind === 'close_group'}
-    <ul aria-label="Workspaces confirmed for closure">
+    <ul aria-label={$t('Workspaces confirmed for closure')}>
       {#each groupConfirmWorkspaces() as member (member.workspace_id)}
         <li>
           <strong>{member.label}</strong>
-          <span>{member.pane_count} {member.pane_count === 1 ? 'pane' : 'panes'}</span>
+          <span>{$t(member.pane_count === 1 ? '{count} pane' : '{count} panes', { count: numbers.format(member.pane_count) })}</span>
         </li>
       {/each}
     </ul>
@@ -793,12 +796,12 @@
       disabled={busy || !confirming || isReadOnly(confirming.workspace.relay_id)}
       onclick={confirmAction}
     >
-      {confirming?.kind === 'close_group'
+      {$t(confirming?.kind === 'close_group'
         ? 'Close Workspace Group'
         : confirming?.kind === 'remove'
           ? confirming.force ? 'Force Remove' : 'Remove Worktree'
-          : 'Close Workspace'}
+          : 'Close Workspace')}
     </Button>
-    <Button id="workspace-confirm-cancel" variant="ghost" disabled={busy} onclick={cancelConfirm}>Cancel</Button>
+    <Button id="workspace-confirm-cancel" variant="ghost" disabled={busy} onclick={cancelConfirm}>{$t('Cancel')}</Button>
   </div>
 </AppDialog>

@@ -59,10 +59,11 @@
 </script>
 
 <script lang="ts">
+  import { t } from '$lib/i18n';
   let { agent = '' }: { agent?: string } = $props();
 
   const kind = $derived(agentLogoKind(agent));
-  const label = $derived(agentLogoLabel(kind, agent));
+  const label = $derived(agent.trim() ? agentLogoLabel(kind, agent) : $t('Agent'));
 </script>
 
 <span class={`agent-logo agent-logo-${kind}`} role="img" aria-label={label} title={label}>

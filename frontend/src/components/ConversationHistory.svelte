@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onMount, tick, untrack } from 'svelte';
   import PromptComposer from '$components/PromptComposer.svelte';
   import AgentInteraction from '$components/AgentInteraction.svelte';
@@ -125,7 +126,7 @@
   const refreshIntervalMs = 5_000;
   const maxPreparationPolls = HISTORY_MAX_PREPARATION_POLLS;
 
-  const agentName = $derived(displayName(agent));
+  const agentName = $derived(agent.project || agent.name || agent.tab_label || agent.agent ? displayName(agent) : $t('agent'));
   const modeEntries = $derived.by(() => {
     if (mode !== 'conversation') return entries;
     const compact = conversationEntries(entries);
@@ -140,7 +141,7 @@
   const delivery = $derived(inputGate.delivery);
   const inputBlocked = $derived(inputGate.blocked);
   const dispatchBlocked = $derived(promptDispatchRestriction(agent, screenPickerActive));
-  const inputPlaceholder = $derived(readOnly ? 'Reader access is read only' : 'Type a reply…');
+  const inputPlaceholder = $derived(readOnly ? $t('Reader access is read only') : $t('Type a reply…'));
   function matchesSearch(entry: ConversationEntry, needle: string): boolean {
     return `${entry.text} ${(entry.tools || []).map(tool => `${tool.name} ${tool.input || ''} ${tool.output || ''}`).join(' ')}`.toLocaleLowerCase().includes(needle);
   }
@@ -163,39 +164,39 @@
   });
   const visibleEntries = $derived(filteredEntries.slice(renderStart, renderStart + mountedEntryLimit));
   const branchUnverified = $derived(liveCapabilities?.source === 'recorded_history' && liveCapabilities.active_branch !== true);
-  const liveStatusText = $derived(liveState === 'disconnected' ? 'Disconnected — loaded history remains readable.'
-    : liveState === 'paused' ? 'Updates paused.'
-    : liveState === 'synchronizing' ? 'Synchronizing updates…'
-    : liveState === 'incomplete' ? 'Live output is incomplete — use Terminal for current activity.'
-    : liveState === 'unavailable' ? 'Live events unavailable — recorded history only.'
+  const liveStatusText = $derived(liveState === 'disconnected' ? $t('Disconnected — loaded history remains readable.')
+    : liveState === 'paused' ? $t('Updates paused.')
+    : liveState === 'synchronizing' ? $t('Synchronizing updates…')
+    : liveState === 'incomplete' ? $t('Live output is incomplete — use Terminal for current activity.')
+    : liveState === 'unavailable' ? $t('Live events unavailable — recorded history only.')
     : '');
   const historyBusy = $derived(requestPhase !== 'idle');
   const historyDamaged = $derived(Boolean(diagnostics?.source_truncated || diagnostics?.oversized_records || diagnostics?.corrupt_records));
   const historyStatusText = $derived.by(() => {
-    if (pausedReason) return pausedReason;
-    if (latestGapOutstanding) return 'Checking for new messages…';
-    if (requestPhase === 'preparing') return 'Loading conversation context…';
-    if (contextSearching) return 'Loading conversation context…';
-    if (previewVisible && !authoritative) return 'Checking for new messages…';
-    if (requestPhase === 'older') return 'Loading earlier messages…';
-    if (requestPhase === 'initial' && !entries.length) return 'Loading conversation…';
+    if (pausedReason) return $t(pausedReason);
+    if (latestGapOutstanding) return $t('Checking for new messages…');
+    if (requestPhase === 'preparing') return $t('Loading conversation context…');
+    if (contextSearching) return $t('Loading conversation context…');
+    if (previewVisible && !authoritative) return $t('Checking for new messages…');
+    if (requestPhase === 'older') return $t('Loading earlier messages…');
+    if (requestPhase === 'initial' && !entries.length) return $t('Loading conversation…');
     if (beginningReached && entries.length) {
       return historyDamaged
-        ? 'Beginning of available history reached.'
-        : 'Beginning of conversation reached.';
+        ? $t('Beginning of available history reached.')
+        : $t('Beginning of conversation reached.');
     }
     return '';
   });
   const emptyHistoryText = $derived.by(() => {
     if (historyBusy || contextSearching || error || !authoritative) return '';
-    if (!available) return reason || 'Conversation history is unavailable.';
+    if (!available) return reason ? $t(reason) : $t('Conversation history is unavailable.');
     if (entries.length && mode === 'conversation' && !modeEntries.length) {
-      return 'No user prompts or agent answers are recorded in the available history.';
+      return $t('No user prompts or agent answers are recorded in the available history.');
     }
     if (!entries.length) {
       return historyDamaged || diagnostics?.continuation_incomplete
-        ? 'No readable conversation messages are available in the loaded history.'
-        : 'No conversation messages have been recorded yet.';
+        ? $t('No readable conversation messages are available in the loaded history.')
+        : $t('No conversation messages have been recorded yet.');
     }
     return '';
   });
@@ -579,13 +580,13 @@
   function continuationMessage(): string {
     switch (diagnostics?.continuation_reason) {
       case 'resolution_limit':
-        return 'This conversation may continue, but its continuation chain could not be fully checked. Reload to try again.';
+        return $t('This conversation may continue, but its continuation chain could not be fully checked. Reload to try again.');
       case 'invalid_link':
       case 'ambiguous_link':
       case 'cycle':
       case 'missing_source':
       default:
-        return 'This conversation continues in another session, but part of that history is unavailable. Reload to try again.';
+        return $t('This conversation continues in another session, but part of that history is unavailable. Reload to try again.');
     }
   }
 
@@ -646,69 +647,72 @@
 <svelte:window onkeydown={dismissSearch} />
 
 <main class="conversation-page" aria-labelledby="conversation-title">
-  <h2 class="sr-only" id="conversation-title">Conversation</h2>
-  {#if branchUnverified}<small class="hint conversation-branch-trust">Branch unverified<span class="sr-only">: saved history may not reflect the current branch.</span></small>{/if}
+  <h2 class="sr-only" id="conversation-title">{$t('Conversation')}</h2>
+  {#if branchUnverified}<small class="hint conversation-branch-trust">{$t('Branch unverified')}<span class="sr-only">{$t(': saved history may not reflect the current branch.')}</span></small>{/if}
   {#if searchOpen}
     <div class="conversation-search">
-      <input bind:this={searchField} type="search" bind:value={query} autocomplete="off" spellcheck="false" aria-label="Search loaded conversation" placeholder="Search loaded conversation" />
-      <Button variant="secondary" size="sm" onclick={closeSearch} aria-label="Close conversation search">Close</Button>
+      <input bind:this={searchField} type="search" bind:value={query} autocomplete="off" spellcheck="false" aria-label={$t('Search loaded conversation')} placeholder={$t('Search loaded conversation')} />
+      <Button variant="secondary" size="sm" onclick={closeSearch} aria-label={$t('Close conversation search')}>{$t('Close')}</Button>
     </div>
   {/if}
   {#if liveStatusText}<p class="conversation-source-status" role="status">{liveStatusText}</p>{/if}
   {#if readOnly}
-    <p class="conversation-warning" role="status">Reader access is read only. Use a controller device to reply.</p>
+    <p class="conversation-warning" role="status">{$t('Reader access is read only. Use a controller device to reply.')}</p>
   {/if}
   {#if previewVisible && previewHistorical && !authoritative}
-    <p class="conversation-warning" role="status">Saved history is shown while current messages are checked.</p>
+    <p class="conversation-warning" role="status">{$t('Saved history is shown while current messages are checked.')}</p>
   {/if}
 
   {#if loading && !entries.length}
-    <div class="empty-state" role="status" aria-live="polite">{historyStatusText || 'Loading conversation…'}</div>
+    <div class="empty-state" role="status" aria-live="polite">{historyStatusText || $t('Loading conversation…')}</div>
   {:else if !available && !entries.length && authoritative}
-    <div class="empty-state" role="status">{reason || 'Conversation history is unavailable.'}</div>
+    <div class="empty-state" role="status">{reason ? $t(reason) : $t('Conversation history is unavailable.')}</div>
   {:else}
     {#if sourceChangedNotice}
       <p class="conversation-warning error" role="alert">
-        {sourceChangedNotice}
-        <Button variant="secondary" size="sm" onclick={requestLatest}>Reload history</Button>
+        {$t(sourceChangedNotice)}
+        <Button variant="secondary" size="sm" onclick={requestLatest}>{$t('Reload history')}</Button>
       </p>
     {/if}
     {#if hasMore && !sourceChangedNotice && preparationPolls < maxPreparationPolls && browseState !== 'preparing'}
       <div class="conversation-older">
         <Button variant="secondary" size="sm" disabled={loadingOlder || preparationPolls >= maxPreparationPolls} onclick={demandOlder}>
-          {loadingOlder ? 'Loading…' : browseState === 'failed' ? 'Retry loading' : 'Load older turns'}
+          {loadingOlder ? $t('Loading…') : browseState === 'failed' ? $t('Retry loading') : $t('Load older turns')}
         </Button>
       </div>
     {/if}
     {#if nextCursor && (preparationPolls >= maxPreparationPolls || browseState === 'preparing')}
       <p class="conversation-warning" role="status">
         {#if preparationPolls >= maxPreparationPolls}
-          Preparation is paused. <Button variant="secondary" size="sm" onclick={continuePreparation}>Continue</Button>
+          {$t('Preparation is paused.')} <Button variant="secondary" size="sm" onclick={continuePreparation}>{$t('Continue')}</Button>
         {:else}
-          Preparing history ({browseProgress?.phase || 'scanning'}){#if browseProgress?.source_bytes} — {Math.min(100, Math.round((browseProgress.scanned_bytes / browseProgress.source_bytes) * 100))}% scanned{/if}…
-          <Button variant="secondary" size="sm" onclick={cancelPreparation}>Cancel</Button>
+          {$t('Preparing history ({phase}){progress}…', { phase: $t(browseProgress?.phase || 'scanning'), progress: browseProgress?.source_bytes ? $t(' — {percent}% scanned', { percent: Math.min(100, Math.round((browseProgress.scanned_bytes / browseProgress.source_bytes) * 100)) }) : '' })}
+          <Button variant="secondary" size="sm" onclick={cancelPreparation}>{$t('Cancel')}</Button>
         {/if}
       </p>
     {/if}
     {#if diagnostics?.continuation_incomplete}
       <p class="conversation-warning error" role="status">
         {continuationMessage()}
-        <Button variant="secondary" size="sm" onclick={requestLatest}>Reload history</Button>
+        <Button variant="secondary" size="sm" onclick={requestLatest}>{$t('Reload history')}</Button>
       </p>
     {/if}
     {#if diagnostics?.oversized_records}
-      <p class="conversation-warning" role="status">{diagnostics.oversized_records} oversized {diagnostics.oversized_records === 1 ? 'record was' : 'records were'} skipped from the full history.</p>
+      <p class="conversation-warning" role="status">{$t(diagnostics.oversized_records === 1 ? '{count} oversized record was skipped from the full history.' : '{count} oversized records were skipped from the full history.', { count: diagnostics.oversized_records })}</p>
     {/if}
     {#if diagnostics?.omitted_tools || diagnostics?.omitted_payloads}
-      <p class="conversation-warning" role="status">Some tool activity is shortened to keep this history page within its response limit{#if diagnostics?.omitted_tools} ({diagnostics.omitted_tools} tool{diagnostics.omitted_tools === 1 ? '' : 's'} omitted){/if}{#if diagnostics?.omitted_payloads}; {diagnostics.omitted_payloads} payload{diagnostics.omitted_payloads === 1 ? '' : 's'} shortened{/if}.</p>
+      <p class="conversation-warning" role="status">{$t('Some tool activity is shortened to keep this history page within its response limit{tools}{payloads}.', {
+        tools: diagnostics.omitted_tools ? $t(diagnostics.omitted_tools === 1 ? ' ({count} tool omitted)' : ' ({count} tools omitted)', { count: diagnostics.omitted_tools }) : '',
+        payloads: diagnostics.omitted_payloads ? $t(diagnostics.omitted_payloads === 1 ? '; {count} payload shortened' : '; {count} payloads shortened', { count: diagnostics.omitted_payloads }) : '',
+      })}</p>
     {/if}
     {#if diagnostics?.corrupt_records || diagnostics?.plan_corrupt}
-      <p class="conversation-warning error" role="status">Some records could not be decoded. Valid turns are shown, but the source may be damaged.</p>
+      <p class="conversation-warning error" role="status">{$t('Some records could not be decoded. Valid turns are shown, but the source may be damaged.')}</p>
     {/if}
     {#if error && !sourceChangedNotice}
       <p class="conversation-warning error" role="alert">
-        {error}
-        {#if errorRetryable}<Button variant="secondary" size="sm" onclick={recoverHistory}>{['work_deadline', 'work_limit', 'stalled', 'preparation_stalled'].includes(errorCode) ? 'Continue' : 'Retry'}</Button>{/if}
+        {$t(error)}
+        {#if errorRetryable}<Button variant="secondary" size="sm" onclick={recoverHistory}>{['work_deadline', 'work_limit', 'stalled', 'preparation_stalled'].includes(errorCode) ? $t('Continue') : $t('Retry')}</Button>{/if}
       </p>
     {/if}
     {#if omoPlan}<OmoPlan plan={omoPlan} />{/if}
@@ -716,7 +720,7 @@
       <div class="empty-state" role="status">{emptyHistoryText}</div>
     {/if}
     {#if query.trim() && !visibleEntries.length && canSearch}
-      <div class="empty-state" role="status">No loaded turns match “{query.trim()}”.</div>
+      <div class="empty-state" role="status">{$t('No loaded turns match “{query}”.', { query: query.trim() })}</div>
     {/if}
     <section
       class="conversation-list"
@@ -724,7 +728,7 @@
       onscroll={trackScroll}
       onpointerdown={prepareScroll}
       onfocusin={prepareScroll}
-      aria-label={`Conversation with ${agentName}`}
+      aria-label={$t('Conversation with {name}', { name: agentName })}
       aria-busy={historyBusy}
     >
       <p class="conversation-history-status" role="status" aria-live="polite" aria-hidden={!historyStatusText}>
@@ -732,10 +736,10 @@
       </p>
       <div class="conversation-history-sentinel" bind:this={topSentinel} aria-hidden="true"></div>
       {#if renderStart > 0}
-        <Button variant="secondary" size="sm" onclick={demandOlder}>Show earlier loaded messages</Button>
+        <Button variant="secondary" size="sm" onclick={demandOlder}>{$t('Show earlier loaded messages')}</Button>
       {/if}
       {#if filteredEntries.length > mountedEntryLimit}
-        <p class="conversation-source-status">Showing {renderStart + 1}–{Math.min(filteredEntries.length, renderStart + mountedEntryLimit)} of {filteredEntries.length} loaded messages. Search covers loaded history.</p>
+        <p class="conversation-source-status">{$t('Showing {start}–{end} of {total} loaded messages. Search covers loaded history.', { start: renderStart + 1, end: Math.min(filteredEntries.length, renderStart + mountedEntryLimit), total: filteredEntries.length })}</p>
       {/if}
       <div class="conversation-stream" bind:this={streamElement}>
         {#each visibleEntries as entry (entry.id)}
@@ -748,15 +752,15 @@
             data-conversation-entry-id={entry.id}
           >
             <header>
-              <strong>{entry.kind === 'notice' ? 'Extension notice' : entry.role === 'user' ? 'You' : agentName}</strong>
+              <strong>{entry.kind === 'notice' ? $t('Extension notice') : entry.role === 'user' ? $t('You') : agentName}</strong>
               <span class="conversation-entry-actions">
                 {#if timestamp}<time datetime={entry.timestamp}>{timestamp}</time>{/if}
                 <ConversationMessageActions {entry} {agent} {agentName} />
               </span>
             </header>
             <ConversationMessage role={entry.role} viewState={messageStates.get(entry.id)} text={entry.text} tools={entry.tools} {showDiffs} {loadSyntax} provisional={entry.id.startsWith('live:')} highlight={query.trim()} {fileLinks} awaiting={entry.id === waitingQuestionEntryId ? (questionFormShown ? 'below' : 'elsewhere') : null} />
-            {#if entry.id.startsWith('live:')}<small>Live · not saved yet</small>{/if}
-            {#if entry.truncated}<small>Long turn truncated by the relay.</small>{/if}
+            {#if entry.id.startsWith('live:')}<small>{$t('Live · not saved yet')}</small>{/if}
+            {#if entry.truncated}<small>{$t('Long turn truncated by the relay.')}</small>{/if}
           </article>
         {/each}
       </div>
@@ -764,9 +768,9 @@
   {/if}
   <div class="conversation-input-area">
     {#if !readOnly && delivery.uncertain}
-      <p role="alert">Delivery is uncertain. In Terminal, tap <KeyboardIcon label="Keyboard" inline /> to check before sending.</p>
+      <p role="alert">{$t('Delivery is uncertain. In Terminal, tap')} <KeyboardIcon label={$t('Keyboard')} inline />{$t(' to check before sending.')}</p>
     {:else if !readOnly && delivery.pending}
-      <p role="status">Waiting for terminal input delivery.</p>
+      <p role="status">{$t('Waiting for terminal input delivery.')}</p>
     {/if}
     <AgentInteraction {agent} {readOnly} responding={responding.has(agent.pane_id)} blocked={inputBlocked} />
     {#key JSON.stringify(targetRefForAgent(agent))}
@@ -775,7 +779,7 @@
         placeholder={inputPlaceholder} onsubmitted={() => { historyController?.refresh(); }} />
     {/key}
     {#if readOnly}
-      <p class="conversation-composer-status" role="status">Reader access is read only. Use a controller device to send input or answer prompts.</p>
+      <p class="conversation-composer-status" role="status">{$t('Reader access is read only. Use a controller device to send input or answer prompts.')}</p>
     {/if}
   </div>
 </main>

@@ -123,7 +123,12 @@ export default defineConfig({
   },
   build: {
     cssCodeSplit: false,
-    modulePreload: { polyfill: false },
+    modulePreload: {
+      polyfill: false,
+      // WebKit can reuse a failed modulepreload after navigation. Let import() fetch its own entry.
+      resolveDependencies: (entry, dependencies, { hostType }) =>
+        hostType === 'js' ? dependencies.filter((dependency) => dependency !== entry) : dependencies,
+    },
     emptyOutDir: true,
     outDir: 'dist',
     rollupOptions: {

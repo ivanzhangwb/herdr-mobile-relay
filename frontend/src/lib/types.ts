@@ -1,4 +1,5 @@
 import type { AgentStatusGroup } from './agents';
+import type { TranslationValues } from './i18n';
 import type { TransportKind } from './transports/types';
 
 export type RelayStatus = 'connecting' | 'connected' | 'disconnected';
@@ -617,6 +618,7 @@ export interface ToastMessage {
   id: number;
   message: string;
   error: boolean;
+  translation?: { source: string; values?: TranslationValues };
 }
 
 export interface QuestionDraft {

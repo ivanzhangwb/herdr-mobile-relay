@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import Button from '$components/ui/Button.svelte';
   import type { RelayConnectionView } from '$lib/types';
 
@@ -30,7 +31,7 @@
     <Button
       size="icon"
       variant="secondary"
-      aria-label="Open parent directory"
+      aria-label={$t('Open parent directory')}
       disabled={!connection?.directoryBrowser?.parent}
       onclick={() => connection?.directoryBrowser?.parent && onselect(connection.directoryBrowser.parent)}
     >↑</Button>
@@ -41,21 +42,21 @@
       aria-controls={listId}
       onclick={() => { open = !open; }}
     >
-      <span>{connection?.directoryBrowser?.current.label || cwd || (connection?.directoryLoading ? 'Loading…' : 'Unavailable')}</span>
+      <span>{connection?.directoryBrowser?.current.label || cwd || (connection?.directoryLoading ? $t('Loading…') : $t('Unavailable'))}</span>
       <span aria-hidden="true">⌄</span>
     </button>
   </div>
   {#if open}
-    <div id={listId} class="directory-list" aria-label="Subdirectories">
+    <div id={listId} class="directory-list" aria-label={$t('Subdirectories')}>
       {#if notice}
         <p>{notice}</p>
       {:else if connection?.directoryLoading}
-        <p>Loading folders…</p>
+        <p>{$t('Loading folders…')}</p>
       {:else if connection?.directoryError}
-        <p role="alert">{connection.directoryError}</p>
+        <p role="alert">{$t(connection.directoryError)}</p>
       {:else}
         {#if connection?.directoryBrowser?.parent}
-          <button type="button" onclick={() => onselect(connection.directoryBrowser?.parent || '')}>↰ Parent folder</button>
+          <button type="button" onclick={() => onselect(connection.directoryBrowser?.parent || '')}>{$t('↰ Parent folder')}</button>
         {/if}
         {#each connection?.directoryBrowser?.directories || [] as directory (directory.path)}
           <button type="button" onclick={() => onselect(directory.path)}>📁 {directory.name}</button>

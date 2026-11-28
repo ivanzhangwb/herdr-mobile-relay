@@ -1,12 +1,14 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { tick } from 'svelte';
   import AgentLogo from '$components/AgentLogo.svelte';
   import StatusMark from '$components/StatusMark.svelte';
   import AppDialog from '$components/ui/AppDialog.svelte';
-  import { agentStatusGroup, agentStatusMarks, homeAgentLabel, hostLabel, tabName } from '$lib/agents';
+  import { agentStatusGroup, agentStatusMarks, hostLabel, tabName } from '$lib/agents';
   import type { Agent } from '$lib/types';
   import {
     agentSearchText,
+    workspaceAgentName,
     workspaceGroups,
     workspaceMetadataSearchText,
     type WorkspaceGroup,
@@ -25,11 +27,12 @@
   const pathId = $props.id();
   let query = $state('');
   let input = $state<HTMLInputElement>();
-  const groups = $derived(workspaceGroups(agents));
+  const groups = $derived(workspaceGroups(agents, [], $t));
   const needle = $derived(query.trim().toLocaleLowerCase());
   function visibleAgents(group: WorkspaceGroup): Agent[] {
     if (!needle || workspaceMetadataSearchText(group).includes(needle)) return group.agents;
-    return group.agents.filter((agent) => agentSearchText(agent).includes(needle));
+    return group.agents.filter((agent) => agentSearchText(agent).includes(needle)
+      || workspaceAgentName(agent, $t, true).toLowerCase().includes(needle));
   }
   const matchingGroups = $derived(groups.filter((group) => visibleAgents(group).length > 0));
 
@@ -47,19 +50,19 @@
   }
 </script>
 
-<AppDialog id="global-jump-dialog" bind:open title="Jump to agent" description="Search workspaces, projects, tabs, agents, sessions, paths, relays, and hosts.">
+<AppDialog id="global-jump-dialog" bind:open title={$t('Jump to agent')} description={$t('Search workspaces, projects, tabs, agents, sessions, paths, relays, and hosts.')}>
   <label class="jump-search">
-    <span class="sr-only">Search agents and workspaces</span>
-    <input bind:this={input} bind:value={query} type="search" placeholder="Search all agents…" autocomplete="off" />
+    <span class="sr-only">{$t('Search agents and workspaces')}</span>
+    <input bind:this={input} bind:value={query} type="search" placeholder={$t('Search all agents…')} autocomplete="off" />
   </label>
   <div class="jump-results" aria-live="polite">
     {#if needle && !matchingGroups.length}
-      <div class="empty-state">No matching agents.</div>
+      <div class="empty-state">{$t('No matching agents.')}</div>
     {:else}
       {#each matchingGroups as group (group.key)}
         {@const visible = visibleAgents(group)}
         {#if visible.length}
-          <section aria-label={`${group.label} workspace on ${group.host}`}>
+          <section aria-label={$t('{name} workspace on {host}', { name: group.label, host: group.host })}>
             <header>
               <strong>{group.label}</strong>
               <span>{group.cwd || `@${group.host}`}</span>
@@ -73,7 +76,7 @@
                     <StatusMark {...agentStatusMarks[agentStatusGroup(agent)]} />
                   </span>
                   <span>
-                    <strong>{homeAgentLabel(agent)}</strong>
+                    <strong>{workspaceAgentName(agent, $t, true)}</strong>
                     <small>{[tabName(agent), agent.session, `@${hostLabel(agent)}`].filter(Boolean).join(' · ')}</small>
                   </span>
                 </button>

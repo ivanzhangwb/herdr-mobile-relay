@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '$lib/i18n';
   import { tick } from 'svelte';
   import CodeTokens from '$components/CodeTokens.svelte';
   import { fileLanguage, fitsSyntaxBudget, loadCodeColours, type LoadSyntax, type ScanCode } from '$lib/code-reading';
@@ -24,6 +25,8 @@
   let mirror = $state<HTMLElement>();
   let diffElement = $state<HTMLElement>();
   let forcedColours = $state(false);
+  const numbers = $derived(new Intl.NumberFormat($locale));
+  const percent = $derived(new Intl.NumberFormat($locale, { style: 'percent' }));
   let query = $state('');
   let section = $state<'files' | 'changes'>('files');
   let tree = $state<WorkspaceTree | null>(null);
@@ -35,8 +38,12 @@
   let loading = $state(false);
   let previewLoading = $state(false);
   let treeError = $state('');
-  let previewError = $state('');
-  const error = $derived(previewError || (!fileTarget && section === 'files' ? treeError : ''));
+  let previewError = $state<{ message: string; path?: string } | null>(null);
+  const error = $derived(previewError
+    ? previewError.path !== undefined
+      ? $t('Could not open {path}: {message}', { path: previewError.path, message: $t(previewError.message) })
+      : $t(previewError.message)
+    : !fileTarget && section === 'files' ? $t(treeError) : '');
   let gitReason = $state('');
   let workspaceGeneration = 0;
   let previewGeneration = 0;
@@ -254,7 +261,7 @@
     selectedPath = '';
     resetDiffZoom();
     treeError = '';
-    previewError = '';
+    previewError = null;
     gitReason = '';
     loading = true;
     if (fileTarget) void showPreview(fileTarget.path, 'file', fileTarget);
@@ -285,7 +292,7 @@
     previewLine = 0;
     previewKind = kind;
     resetDiffZoom();
-    previewError = '';
+    previewError = null;
     previewLoading = true;
     try {
       const next = await (kind === 'file'
@@ -295,7 +302,7 @@
     } catch (loadError) {
       if (current === previewGeneration) {
         const message = (loadError as Error).message;
-        previewError = link ? `Could not open ${path}: ${message}` : message;
+        if (message || link) previewError = { message, path: link ? path : undefined };
       }
     } finally {
       if (current === previewGeneration) previewLoading = false;
@@ -327,16 +334,16 @@
     previewLine = 0;
     selectedPath = '';
     resetDiffZoom();
-    previewError = '';
+    previewError = null;
   }
 
   function statusLabel(status: string): string {
-    if (status === '??') return 'New';
-    if (status.includes('D')) return 'Deleted';
-    if (status.includes('R')) return 'Renamed';
-    if (status.includes('A')) return 'Added';
-    if (status.includes('M')) return 'Modified';
-    return status.trim() || 'Changed';
+    if (status === '??') return $t('New');
+    if (status.includes('D')) return $t('Deleted');
+    if (status.includes('R')) return $t('Renamed');
+    if (status.includes('A')) return $t('Added');
+    if (status.includes('M')) return $t('Modified');
+    return status.trim() || $t('Changed');
   }
 
   function pathDepth(path: string): number {
@@ -349,56 +356,58 @@
     <div class="workspace-inspector">
       <header>
         <div>
-          <h2 id="workspace-dialog-title">Workspace</h2>
-          <p>{String(agent?.cwd || 'Workspace unavailable')}</p>
+          <h2 id="workspace-dialog-title">{$t('Workspace')}</h2>
+          <p>{String(agent?.cwd || $t('Workspace unavailable'))}</p>
         </div>
-        <Button variant="ghost" size="icon" class="workspace-close" aria-label="Close workspace inspector" onclick={close}>×</Button>
+        <Button variant="ghost" size="icon" class="workspace-close" aria-label={$t('Close workspace inspector')} onclick={close}>×</Button>
       </header>
 
       <div class="workspace-toolbar">
-        <div class="workspace-section-tabs" role="tablist" aria-label="Workspace sections">
-          <button class:active={section === 'files'} type="button" role="tab" aria-selected={section === 'files'} onclick={() => selectSection('files')}>Files</button>
-          <button class:active={section === 'changes'} type="button" role="tab" aria-selected={section === 'changes'} onclick={() => selectSection('changes')}>Changes{#if git?.files.length} ({git.files.length}){/if}</button>
+        <div class="workspace-section-tabs" role="tablist" aria-label={$t('Workspace sections')}>
+          <button class:active={section === 'files'} type="button" role="tab" aria-selected={section === 'files'} onclick={() => selectSection('files')}>{$t('Files')}</button>
+          <button class:active={section === 'changes'} type="button" role="tab" aria-selected={section === 'changes'} onclick={() => selectSection('changes')}>{git?.files.length ? $t('Changes ({count})', { count: numbers.format(git.files.length) }) : $t('Changes')}</button>
         </div>
         <Button
           class="workspace-sidebar-toggle"
           variant="ghost"
           size="icon"
-          aria-label={sidebarOpen ? `Hide ${section === 'files' ? 'file list' : 'changed-file list'}` : `Show ${section === 'files' ? 'file list' : 'changed-file list'}`}
-          title={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+          aria-label={$t(sidebarOpen
+            ? section === 'files' ? 'Hide file list' : 'Hide changed-file list'
+            : section === 'files' ? 'Show file list' : 'Show changed-file list')}
+          title={$t(sidebarOpen ? 'Hide sidebar' : 'Show sidebar')}
           onclick={() => { sidebarOpen = !sidebarOpen; }}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
             <path d="M4 6h16M4 12h16M4 18h16"></path>
           </svg>
         </Button>
-        {#if git?.available && git.branch}<span class="git-branch" title="Git branch">{git.branch}</span>{/if}
+        {#if git?.available && git.branch}<span class="git-branch" title={$t('Git branch')}>{git.branch}</span>{/if}
         {#if git?.available}
           {#if git.ahead !== undefined && git.behind !== undefined}
-            <span class="git-branch" title="Commits relative to the configured upstream">↑{git.ahead} ↓{git.behind}</span>
+            <span class="git-branch" title={$t('Commits relative to the configured upstream')}>↑{numbers.format(git.ahead)} ↓{numbers.format(git.behind)}</span>
           {:else}
-            <span class="git-branch" title="This branch has no configured upstream">No upstream</span>
+            <span class="git-branch" title={$t('This branch has no configured upstream')}>{$t('No upstream')}</span>
           {/if}
         {/if}
         <label class="workspace-search">
-          <span class="sr-only">Filter workspace {section}</span>
-          <input bind:value={query} type="search" placeholder={`Filter ${section}…`} autocomplete="off" />
+          <span class="sr-only">{$t(section === 'files' ? 'Filter workspace files' : 'Filter workspace changes')}</span>
+          <input bind:value={query} type="search" placeholder={$t(section === 'files' ? 'Filter files…' : 'Filter changes…')} autocomplete="off" />
         </label>
       </div>
 
       <div class:sidebar-collapsed={!sidebarOpen} class="workspace-body">
         {#if sidebarOpen}<aside
-          aria-label={section === 'files' ? 'Workspace files' : 'Changed files'}
+          aria-label={$t(section === 'files' ? 'Workspace files' : 'Changed files')}
           onpointerdown={startSidebarSwipe}
           onpointerup={finishSidebarSwipe}
           onpointercancel={cancelSidebarSwipe}
         >
           {#if loading}
-            <p class="workspace-message" role="status">Reading workspace…</p>
+            <p class="workspace-message" role="status">{$t('Reading workspace…')}</p>
           {:else if section === 'files' && fileTarget && treeError}
-            <p class="workspace-error" role="alert">{treeError}</p>
+            <p class="workspace-error" role="alert">{$t(treeError)}</p>
           {:else if section === 'files'}
-            {#if tree?.truncated}<p class="workspace-notice">File list limited to the first 4,000 entries.</p>{/if}
+            {#if tree?.truncated}<p class="workspace-notice">{$t('File list limited to the first 4,000 entries.')}</p>{/if}
             {#each filteredEntries as entry (entry.path)}
               {#if entry.kind === 'directory'}
                 <div class="workspace-directory" style={`--path-depth: ${pathDepth(entry.path)}`} title={entry.path}>▸ {entry.name}</div>
@@ -406,49 +415,49 @@
                 <button class:active={selectedPath === entry.path && previewKind === 'file'} style={`--path-depth: ${pathDepth(entry.path)}`} type="button" title={entry.path} onclick={() => showPreview(entry.path, 'file')}>{entry.name}</button>
               {/if}
             {:else}
-              <p class="workspace-message">No matching files.</p>
+              <p class="workspace-message">{$t('No matching files.')}</p>
             {/each}
           {:else if git?.available}
-            {#if git.truncated}<p class="workspace-notice">Changed-file list is truncated.</p>{/if}
+            {#if git.truncated}<p class="workspace-notice">{$t('Changed-file list is truncated.')}</p>{/if}
             {#each filteredChanges as changed (changed.path)}
               <button class:active={selectedPath === changed.path && previewKind === 'diff'} type="button" title={changed.path} onclick={() => showPreview(changed.path, 'diff')}>
                 <span>{changed.path}</span><em>{statusLabel(changed.status)}</em>
               </button>
             {:else}
-              <p class="workspace-message">No matching changes.</p>
+              <p class="workspace-message">{$t('No matching changes.')}</p>
             {/each}
           {:else}
-            <p class="workspace-message">{gitReason || 'Git status is unavailable for this workspace.'}</p>
+            <p class="workspace-message">{$t(gitReason) || $t('Git status is unavailable for this workspace.')}</p>
           {/if}
         </aside>{/if}
 
-        <main aria-label="Workspace preview">
+        <main aria-label={$t('Workspace preview')}>
           {#if previewLoading}
-            <p class="workspace-message" role="status">Loading {selectedPath}…</p>
+            <p class="workspace-message" role="status">{$t('Loading {path}…', { path: selectedPath })}</p>
           {:else if error}
             <p class="workspace-error" role="alert">{error}</p>
           {:else if preview && 'kind' in preview && preview.kind === 'image' && preview.data_url}
             <figure>
-              <img src={preview.data_url} alt={`Preview of ${preview.path}`} />
-              <figcaption>{preview.path} · {Math.ceil(preview.size / 1024)} KB</figcaption>
+              <img src={preview.data_url} alt={$t('Preview of {path}', { path: preview.path })} />
+              <figcaption>{preview.path} · {$t('{size} KB', { size: numbers.format(Math.ceil(preview.size / 1024)) })}</figcaption>
             </figure>
           {:else if preview && 'kind' in preview}
-            <header class="preview-heading"><strong>{preview.path}</strong><span>{#if previewLine}Line {previewLine} · {/if}{Math.ceil(preview.size / 1024)} KB</span></header>
+            <header class="preview-heading"><strong>{preview.path}</strong><span>{$t(previewLine ? 'Line {line} · {size} KB' : '{size} KB', { line: numbers.format(previewLine || 0), size: numbers.format(Math.ceil(preview.size / 1024)) })}</span></header>
             <div class="workspace-file-text" class:coloured={fileTokens !== null}>
               {#if fileTokens}
                 <pre class="workspace-code-preview workspace-code-mirror" aria-hidden="true" bind:this={mirror}><CodeTokens tokens={fileTokens} /></pre>
               {/if}
-              <textarea bind:this={textarea} class="workspace-code-preview" onscroll={syncMirror} readonly wrap="off" spellcheck="false" aria-label={`Contents of ${preview.path}`} value={preview.text || ''}></textarea>
+              <textarea bind:this={textarea} class="workspace-code-preview" onscroll={syncMirror} readonly wrap="off" spellcheck="false" aria-label={$t('Contents of {path}', { path: preview.path })} value={preview.text || ''}></textarea>
             </div>
           {:else if preview && 'diff' in preview}
             <header class="preview-heading">
               <strong>{preview.path}</strong>
               <div class="preview-heading-meta">
-                <span>Unified diff</span>
-                <div class="workspace-diff-zoom" role="group" aria-label="Diff zoom">
-                  <button type="button" aria-label="Zoom out diff" title="Zoom out" onclick={() => setDiffZoom(diffZoom - DIFF_ZOOM_STEP)}>−</button>
-                  <button type="button" aria-label="Reset diff zoom" title="Reset zoom" onclick={resetDiffZoom}>{Math.round(diffZoom * 100)}%</button>
-                  <button type="button" aria-label="Zoom in diff" title="Zoom in" onclick={() => setDiffZoom(diffZoom + DIFF_ZOOM_STEP)}>+</button>
+                <span>{$t('Unified diff')}</span>
+                <div class="workspace-diff-zoom" role="group" aria-label={$t('Diff zoom')}>
+                  <button type="button" aria-label={$t('Zoom out diff')} title={$t('Zoom out')} onclick={() => setDiffZoom(diffZoom - DIFF_ZOOM_STEP)}>−</button>
+                  <button type="button" aria-label={$t('Reset diff zoom')} title={$t('Reset zoom')} onclick={resetDiffZoom}>{percent.format(diffZoom)}</button>
+                  <button type="button" aria-label={$t('Zoom in diff')} title={$t('Zoom in')} onclick={() => setDiffZoom(diffZoom + DIFF_ZOOM_STEP)}>+</button>
                 </div>
               </div>
             </header>
@@ -457,7 +466,7 @@
                 class="workspace-code-preview workspace-diff"
                 bind:this={diffElement}
                 style={`--diff-zoom: ${diffZoom}`}
-                aria-label={`Diff for ${preview.path}`}
+                aria-label={$t('Diff for {path}', { path: preview.path })}
                 onpointerdown={startDiffPinch}
                 onpointermove={moveDiffPinch}
                 onpointerup={finishDiffPinch}
@@ -465,10 +474,10 @@
                 onwheel={zoomDiffWheel}
               >{#each diffRows as { line, sign, tone, tokens }, index (index)}<span class={`workspace-diff-line ${tone}`}>{#if tokens}{sign}<CodeTokens {tokens} />{:else}{line}{/if}</span>{/each}</pre>
             {:else}
-              <p class="workspace-message">No text diff for this file.</p>
+              <p class="workspace-message">{$t('No text diff for this file.')}</p>
             {/if}
           {:else}
-            <p class="workspace-message">Choose a {section === 'files' ? 'file' : 'change'} to preview it.</p>
+            <p class="workspace-message">{$t(section === 'files' ? 'Choose a file to preview it.' : 'Choose a change to preview it.')}</p>
           {/if}
         </main>
       </div>

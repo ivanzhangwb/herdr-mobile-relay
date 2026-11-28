@@ -102,7 +102,7 @@ test('reads a response aloud in the language the relay has a voice for', async (
   // A relay that can already read aloud turns the setting on by itself the
   // first time; the phone never has to find it.
   await expect(page.getByRole('switch', { name: 'Read Responses Aloud' })).toBeChecked();
-  await page.getByLabel('Language').selectOption('fr');
+  await page.getByLabel('Language', { exact: true }).selectOption('fr');
   await expect(page.getByRole('status').filter({ hasText: 'No French voice on Fedora' })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
 

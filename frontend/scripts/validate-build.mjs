@@ -73,15 +73,17 @@ if (applicationScripts.length !== 1 || unexpectedScripts.length !== 0) {
 if (versions.withdrawnScripts.includes(`assets/${applicationScripts[0]}`)) {
   throw new Error(`Release uses withdrawn application script: assets/${applicationScripts[0]}`);
 }
-const lazyReferencePattern = /import\(\s*[`'"]\.\/([A-Za-z0-9_.-]+-[0-9]+\.js)[`'"]\s*\)/g;
-const applicationSource = await readFile(join(root, 'assets', applicationScripts[0]), 'utf8');
+const lazyReferencePattern = /\b(?:import\(|import|from)\s*[`'"]\.\/([A-Za-z0-9_.-]+-[0-9]+\.js)[`'"]/g;
 const referencedLazyScripts = new Set();
-for (const match of applicationSource.matchAll(lazyReferencePattern)) {
-  const name = match[1];
-  if (!name.endsWith(`-${versions.assets}.js`) || !lazyScripts.includes(name)) {
-    throw new Error(`Application references an invalid lazy chunk: ${name}`);
+const pendingScripts = [...applicationScripts];
+while (pendingScripts.length) {
+  const source = await readFile(join(root, 'assets', pendingScripts.pop()), 'utf8');
+  for (const [, name] of source.matchAll(lazyReferencePattern)) {
+    if (!lazyScripts.includes(name)) throw new Error(`Application references an invalid lazy chunk: ${name}`);
+    if (referencedLazyScripts.has(name)) continue;
+    referencedLazyScripts.add(name);
+    pendingScripts.push(name);
   }
-  referencedLazyScripts.add(name);
 }
 if (lazyScripts.some((name) => !referencedLazyScripts.has(name))) {
   throw new Error(`Lazy chunks must be referenced by the application: ${lazyScripts.join(', ')}`);

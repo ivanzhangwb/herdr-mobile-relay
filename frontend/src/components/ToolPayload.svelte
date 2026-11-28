@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import Button from '$components/ui/Button.svelte';
   import { clampPayload, formatToolPayload } from '$lib/conversation';
 
@@ -23,7 +24,7 @@
       aria-controls={payloadId}
       onclick={() => (expanded = !expanded)}
     >
-      {expanded ? 'Show less' : `Show all ${lines} lines`}
+      {expanded ? $t('Show less') : $t('Show all {count} lines', { count: lines })}
     </Button>
   {/if}
 </section>

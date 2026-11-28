@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { tick } from 'svelte';
   import Button from '$components/ui/Button.svelte';
 
@@ -22,16 +23,13 @@
 <div bind:this={panel} data-settings-pinned={confirming || undefined}>
   {#if confirming}
     <p class="warning" role="alert">
-      This browser becomes its own device, listed and revocable separately. The link's
-      one-use secret is spent here, so print or send a new one for the Home Screen app.
-      Safari may clear this site's storage after a week without use; invite it again if
-      that happens.
+      {$t("This browser becomes its own device, listed and revocable separately. The link's one-use secret is spent here, so print or send a new one for the Home Screen app. Safari may clear this site's storage after a week without use; invite it again if that happens.")}
     </p>
     <div class="dialog-actions">
-      <Button onclick={() => { onPair(relayId); confirming = false; }}>Confirm</Button>
-      <Button variant="secondary" data-pair-cancel onclick={() => void cancelConfirm()}>Cancel</Button>
+      <Button onclick={() => { onPair(relayId); confirming = false; }}>{$t('Confirm')}</Button>
+      <Button variant="secondary" data-pair-cancel onclick={() => void cancelConfirm()}>{$t('Cancel')}</Button>
     </div>
   {:else}
-    <Button variant="secondary" onclick={() => void beginConfirm()}>Pair this browser instead</Button>
+    <Button variant="secondary" onclick={() => void beginConfirm()}>{$t('Pair this browser instead')}</Button>
   {/if}
 </div>

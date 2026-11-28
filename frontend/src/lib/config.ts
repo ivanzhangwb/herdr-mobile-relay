@@ -1,5 +1,6 @@
 import { isAuthenticationSecret, isAuthenticationVersion, isInvitationId } from './device-auth';
 import { canRendezvous, RELAY_ID_LENGTH } from './gateway-credentials';
+import { localStorageAccess } from './startup-storage';
 import type { RelayConfig } from './types';
 
 export const RELAYS_KEY = 'herdr_relays';
@@ -207,7 +208,7 @@ function isRendezvousKey(value: unknown): value is string {
 }
 
 export function loadRelayConfigs(): RelayConfig[] {
-  const raw = localStorage.getItem(RELAYS_KEY);
+  const raw = localStorageAccess.getItem(RELAYS_KEY);
   if (raw) {
     try {
       const parsed: unknown = JSON.parse(raw);

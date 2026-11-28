@@ -1,4 +1,5 @@
 import { isRecord } from './record';
+import { localStorageAccess } from './startup-storage';
 import { get, writable } from 'svelte/store';
 import { AGENT_KIND_ALIASES, agentKind, type AgentKind } from './agents';
 import { SLASH_COMMAND_MAX_NAME_LENGTH, SLASH_COMMAND_NAME } from './wire-normalizers';
@@ -149,25 +150,25 @@ export const defaultAgentView = defaultAgentViewPreference.store;
 export const paneAgentViewOverrides = paneAgentViewPreference.store;
 const themePreference = persistedPreference<Theme>(
   THEME_KEY,
-  savedChoice(localStorage.getItem(THEME_KEY), THEMES, 'nord'),
+  savedChoice(localStorageAccess.getItem(THEME_KEY), THEMES, 'nord'),
 );
 export const theme = themePreference.store;
 const interfaceSizePreference = persistedPreference<InterfaceSize>(
   INTERFACE_SIZE_KEY,
-  savedChoice(localStorage.getItem(INTERFACE_SIZE_KEY), INTERFACE_SIZES, 'compact'),
+  savedChoice(localStorageAccess.getItem(INTERFACE_SIZE_KEY), INTERFACE_SIZES, 'compact'),
 );
 export const interfaceSize = interfaceSizePreference.store;
 export const { store: terminalHistoryLines, set: setTerminalHistoryLines } = persistedPreference<TerminalHistoryLines>(
   TERMINAL_HISTORY_KEY,
-  savedChoice(Number(localStorage.getItem(TERMINAL_HISTORY_KEY)), TERMINAL_HISTORY_OPTIONS, 1_000),
+  savedChoice(Number(localStorageAccess.getItem(TERMINAL_HISTORY_KEY)), TERMINAL_HISTORY_OPTIONS, 1_000),
 );
 export const { store: terminalRefreshInterval, set: setTerminalRefreshInterval } = persistedPreference<TerminalRefreshInterval>(
   TERMINAL_REFRESH_KEY,
-  savedChoice(Number(localStorage.getItem(TERMINAL_REFRESH_KEY)), TERMINAL_REFRESH_OPTIONS, 250),
+  savedChoice(Number(localStorageAccess.getItem(TERMINAL_REFRESH_KEY)), TERMINAL_REFRESH_OPTIONS, 250),
 );
 export const { store: homeLayout, set: setHomeLayout } = persistedPreference<HomeLayout>(
   HOME_LAYOUT_KEY,
-  savedChoice(localStorage.getItem(HOME_LAYOUT_KEY), HOME_LAYOUTS, 'mixed'),
+  savedChoice(localStorageAccess.getItem(HOME_LAYOUT_KEY), HOME_LAYOUTS, 'mixed'),
 );
 const hiddenServersPreference = persistedPreference(HIDDEN_SERVERS_KEY, readHiddenServers(), JSON.stringify);
 export const hiddenServers = hiddenServersPreference.store;
@@ -175,11 +176,11 @@ const terminalResizeSessionPreference = persistedPreference(TERMINAL_RESIZE_SESS
 export const terminalResizeSession = terminalResizeSessionPreference.store;
 export const { store: terminalHeightLease, set: setTerminalHeightLease } = persistedPreference(
   TERMINAL_HEIGHT_LEASE_KEY,
-  localStorage.getItem(TERMINAL_HEIGHT_LEASE_KEY) === 'true',
+  localStorageAccess.getItem(TERMINAL_HEIGHT_LEASE_KEY) === 'true',
 );
 export const { store: terminalWakeLock, set: setTerminalWakeLock } = persistedPreference(
   TERMINAL_WAKE_LOCK_KEY,
-  localStorage.getItem(TERMINAL_WAKE_LOCK_KEY) === 'true',
+  localStorageAccess.getItem(TERMINAL_WAKE_LOCK_KEY) === 'true',
 );
 
 function applyTheme(value: Theme): void {

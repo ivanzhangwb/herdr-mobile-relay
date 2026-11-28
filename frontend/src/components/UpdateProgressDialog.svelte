@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { copyText } from '$lib/clipboard';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
@@ -54,13 +55,13 @@
     if (!$plan) return [];
     return $plan.relayIds.map((relayId) => {
       const relay = $relays.find((candidate) => candidate.id === relayId);
-      const row = relayProgress($plan, relayId, relay, $connections.get(relayId), now);
+      const row = relayProgress($plan, relayId, relay, $connections.get(relayId), now, $t);
       return readOnlyRelayIds.has(relayId)
-        ? { ...row, canStart: false, detail: 'This paired device has read-only access to this relay.' }
+        ? { ...row, canStart: false, detail: $t('This paired device has read-only access to this relay.') }
         : row;
     });
   });
-  const phoneApp = $derived(appProgress($plan, $connections, $appUpdate));
+  const phoneApp = $derived(appProgress($plan, $connections, $appUpdate, $t));
   const completedItems = $derived(rows.filter((row) => row.tone === 'success').length + (phoneApp?.tone === 'success' ? 1 : 0));
   const totalItems = $derived(rows.length + (phoneApp ? 1 : 0));
   const overallProgress = $derived.by(() => {
@@ -91,12 +92,12 @@
   const focusSteps = $derived(focusRow && $plan ? relaySteps(focusRow, $plan) : []);
   const focusStepIndex = $derived(focusRow && $plan ? relayStepIndex(focusRow, $plan) : -1);
   const title = $derived(failed
-    ? 'Update needs attention'
+    ? $t('Update needs attention')
     : complete
-      ? 'Update complete'
+      ? $t('Update complete')
       : active
-        ? 'Updating Herdr'
-        : 'Continue update');
+        ? $t('Updating Herdr')
+        : $t('Continue update'));
 
   $effect(() => {
     const currentPlan = $plan;
@@ -110,21 +111,21 @@
   });
   async function copyManualCommand(): Promise<void> {
     if (!navigator.clipboard?.writeText) {
-      relayStore.showToast('Clipboard access is unavailable. Select the text manually.', true);
+      relayStore.showToast($t('Clipboard access is unavailable. Select the text manually.'), true);
       return;
     }
     if (await copyText(MANAGED_UPDATE_COMMAND)) {
-      relayStore.showToast('Update command copied.');
+      relayStore.showToast($t('Update command copied.'));
     } else {
-      relayStore.showToast('Could not copy. Select it manually.', true);
+      relayStore.showToast($t('Could not copy. Select it manually.'), true);
     }
   }
 
 
   function relaySteps(row: RelayProgressRow, currentPlan: UpdateProgressPlan): string[] {
-    const steps = ['Verify release'];
-    if (currentPlan.appRelayId === row.id) steps.push('Publish phone app');
-    steps.push('Install relay', 'Reconnect');
+    const steps = [$t('Verify release')];
+    if (currentPlan.appRelayId === row.id) steps.push($t('Publish phone app'));
+    steps.push($t('Install relay'), $t('Reconnect'));
     return steps;
   }
 
@@ -145,7 +146,7 @@
     try {
       let connection = get(relayStore.connections).get(relayId);
       if (!connection || !connection.capabilities.includes('self_update')) {
-        throw new Error('This relay requires a manual update');
+        throw new Error($t('This relay requires a manual update'));
       }
       if (connection.update.state !== 'available' || connection.update.available_version !== $plan.targetVersion) {
         await relayStore.checkRelayUpdate(relayId);
@@ -153,7 +154,7 @@
       }
       if (relayAtTarget(connection, $plan.targetVersion)) return;
       if (connection?.update.state !== 'available' || !connection.update.can_install || connection.update.available_version !== $plan.targetVersion) {
-        throw new Error(connection?.update.reason || `Relay does not currently offer v${$plan.targetVersion}`);
+        throw new Error(connection?.update.reason || $t('Relay does not currently offer v{version}', { version: $plan.targetVersion }));
       }
       await relayStore.installRelayUpdate(relayId);
     } catch (error) {
@@ -173,7 +174,7 @@
   open={Boolean($plan) && !assetUnavailable}
   {title}
   description={$plan
-    ? `${completedItems} of ${totalItems} update items complete for v${$plan.targetVersion}.`
+    ? $t('{completed} of {total} update items complete for v{version}.', { completed: completedItems, total: totalItems, version: $plan.targetVersion })
     : ''}
   dismissible={false}
 >
@@ -181,15 +182,15 @@
     <section class="update-progress" aria-live="polite">
       <div class="update-progress-summary">
         <span>{overallProgress}%</span>
-        <progress max="100" value={overallProgress} aria-label={`Overall update progress: ${overallProgress}%`}></progress>
+        <progress max="100" value={overallProgress} aria-label={$t('Overall update progress: {percent}%', { percent: overallProgress })}></progress>
       </div>
-      <p class="hint">Herdr follows the safe order automatically and updates relays one at a time. A Terminal command is needed only when a relay says Manual update required.</p>
+      <p class="hint">{$t('Herdr follows the safe order automatically and updates relays one at a time. A Terminal command is needed only when a relay says Manual update required.')}</p>
 
       {#if phoneApp}
         <article class={`update-progress-item update-progress-${phoneApp.tone}`}>
           <span class="update-progress-marker" aria-hidden="true"></span>
           <div>
-            <strong>Phone app</strong>
+            <strong>{$t('Phone app')}</strong>
             <span>{phoneApp.label}</span>
             <small>{phoneApp.detail}</small>
           </div>
@@ -197,7 +198,7 @@
       {/if}
 
       {#if focusRow && focusSteps.length}
-        <ol class="update-step-list" aria-label={`${focusRow.relay?.label || 'Relay'} update steps`}>
+        <ol class="update-step-list" aria-label={$t('{relay} update steps', { relay: focusRow.relay?.label || $t('Relay') })}>
           {#each focusSteps as step, index (step)}
             <li class:complete={index < focusStepIndex} class:active={index === focusStepIndex}>
               <span aria-hidden="true"></span>{step}
@@ -211,16 +212,16 @@
           <article class={`update-progress-item update-progress-${row.tone}`}>
             <span class="update-progress-marker" aria-hidden="true"></span>
             <div>
-              <strong>{row.relay?.label || 'Unknown relay'}</strong>
+              <strong>{row.relay?.label || $t('Unknown relay')}</strong>
               <span>{row.label}</span>
               <small>{row.detail}</small>
               {#if row.manual}
                 <pre class="update-command"><code>{MANAGED_UPDATE_COMMAND}</code></pre>
-                <Button size="sm" onclick={copyManualCommand}>Copy Update Command</Button>
+                <Button size="sm" onclick={copyManualCommand}>{$t('Copy Update Command')}</Button>
               {/if}
             </div>
             {#if row.canStart && !active && row.tone === 'danger'}
-              <Button size="sm" disabled={Boolean(busyRelayId) || readOnlyRelayIds.has(row.id)} onclick={() => startRelayUpdate(row)}>Try Again</Button>
+              <Button size="sm" disabled={Boolean(busyRelayId) || readOnlyRelayIds.has(row.id)} onclick={() => startRelayUpdate(row)}>{$t('Try Again')}</Button>
             {/if}
           </article>
         {/each}
@@ -228,16 +229,16 @@
 
       {#if failed}
         <div class="update-progress-error" role="alert">
-          <strong>The update stopped.</strong>
+          <strong>{$t('The update stopped.')}</strong>
           {#if failureDetail}<p>{failureDetail}</p>{/if}
-          <p>Failures before cutover leave the current relay running. If replacement fails during cutover, the installer restores and verifies the previous service.</p>
+          <p>{$t('Failures before cutover leave the current relay running. If replacement fails during cutover, the installer restores and verifies the previous service.')}</p>
         </div>
       {:else if complete}
-        <p class="update-progress-success" role="status">The phone app and all listed relays are ready.</p>
+        <p class="update-progress-success" role="status">{$t('The phone app and all listed relays are ready.')}</p>
       {/if}
       {#if !active || failed}
         <div class="dialog-actions update-progress-actions">
-          <Button onclick={closeProgress}>{complete || failed ? 'Close' : 'Finish Later'}</Button>
+          <Button onclick={closeProgress}>{complete || failed ? $t('Close') : $t('Finish Later')}</Button>
         </div>
       {/if}
     </section>
