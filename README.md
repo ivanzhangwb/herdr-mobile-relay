@@ -1,5 +1,7 @@
 # Herdr Mobile Relay
 
+[简体中文](README.zh-CN.md)
+
 [![check](https://github.com/0cv/herdr-mobile-relay/actions/workflows/check.yml/badge.svg)](https://github.com/0cv/herdr-mobile-relay/actions/workflows/check.yml)
 
 Control agents from the [Herdr](https://herdr.dev) TUI, herdr-app or herdr-core
