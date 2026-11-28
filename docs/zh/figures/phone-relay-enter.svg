@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="564" viewBox="0 0 840 564" role="img" aria-labelledby="title desc">
+  <title id="title">从手机按 Enter 到桌面测试继续</title>
+  <desc id="desc">时间自上而下。手机关注终端，中继从 core 读取屏幕。用户按 Enter，中继校验请求并调用 terminal.keys。任务产生新输出，两种客户端分别显示同一终端的变化。</desc>
+  <defs>
+    <marker id="send" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L9 5L1 9Z" fill="#275987"/></marker>
+    <marker id="receive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L9 5L1 9Z" fill="#23765b"/></marker>
+    <style>
+      text { font-family: system-ui, 'PingFang SC', 'Noto Sans CJK SC', sans-serif; fill: #173244 }
+      .title { font-size: 25px; font-weight: 700 } .actor { font-size: 18px; font-weight: 650; text-anchor: middle }
+      .label { font-size: 16px; text-anchor: middle } .phase { font-size: 16px; font-weight: 650 }
+      .life { stroke: #aebdc8; stroke-width: 1.4; stroke-dasharray: 4 4 }
+      .call { stroke: #275987; stroke-width: 2; marker-end: url(#send) }
+      .reply { stroke: #23765b; stroke-width: 2; stroke-dasharray: 6 3; marker-end: url(#receive) }
+    </style>
+  </defs>
+  <rect width="840" height="564" rx="14" fill="#fff"/>
+  <text x="26" y="40" class="title">手机按下 Enter 后，谁收到什么？</text>
+  <g fill="#e9f2ff" stroke="#547bb2"><rect x="18" y="62" width="158" height="43" rx="9"/><rect x="223" y="62" width="158" height="43" rx="9"/></g>
+  <g fill="#e5f5ed" stroke="#41836b"><rect x="444" y="62" width="158" height="43" rx="9"/><rect x="646" y="62" width="176" height="43" rx="9"/></g>
+  <g class="actor"><text x="97" y="90">Android 手机</text><text x="302" y="90">Core 中继</text><text x="523" y="90">herdr-core</text><text x="734" y="90">桌面 herdr-app</text></g>
+  <rect x="16" y="117" width="808" height="175" rx="9" fill="#f5f8fb"/>
+  <rect x="16" y="301" width="808" height="128" rx="9" fill="#f5f8fb"/>
+  <rect x="16" y="438" width="808" height="112" rx="9" fill="#f0f7f4"/>
+  <g class="life"><path d="M97 106V547"/><path d="M302 106V547"/><path d="M523 106V547"/><path d="M734 106V547"/></g>
+  <g class="phase"><text x="30" y="142">打开终端</text><text x="30" y="326">发送按键</text><text x="30" y="463">查看结果</text></g>
+  <g class="label">
+    <text x="200" y="165">watch_pane</text><path class="call" d="M97 173H302"/>
+    <text x="413" y="195">terminal.read</text><path class="call" d="M302 203H523"/>
+    <text x="413" y="230">当前屏幕</text><path class="reply" d="M523 238H302"/>
+    <text x="200" y="264">Press Enter to continue</text><path class="reply" d="M302 272H97"/>
+    <text x="200" y="350">send_keys · Enter</text><path class="call" d="M97 358H302"/>
+    <text x="411" y="379">校验权限与目标</text>
+    <text x="413" y="405">terminal.keys</text><path class="call" d="M302 413H523"/>
+    <text x="413" y="481">读取变化后的屏幕</text><path class="reply" d="M523 489H302"/>
+    <text x="200" y="519">更新手机终端</text><path class="reply" d="M302 528H97"/>
+    <text x="629" y="519">桌面显示同一输出</text><path class="reply" d="M523 528H734"/>
+  </g>
+</svg>
