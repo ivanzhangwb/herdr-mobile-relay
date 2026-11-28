@@ -64,6 +64,7 @@ Core 中继支持查看智能体状态和终端、发送提示词和按键、启
 
 - 安装、配对与连接排障：[快速入门](docs/zh/QUICKSTART.md)
 - 手机界面、通知、语音及各智能体支持情况：[手机应用指南](docs/zh/mobile-app.md)
+- 手机如何连接电脑，TUI 与 herdr-app 如何收到按键：[连接原理与时序图](docs/zh/phone-relay-architecture.md)
 - USB 真机测试、语言切换与主屏幕安装：[Android 真机运行指南](docs/zh/android.md)
 - 自定义智能体配置目录、会话历史和斜杠命令发现：[配置目录](docs/zh/agent-directories.md) · [命令发现](docs/zh/slash-command-discovery.md)
 - 许可证：[GNU Affero General Public License v3.0 或更高版本](LICENSE)

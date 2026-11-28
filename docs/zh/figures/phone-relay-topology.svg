@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="706" viewBox="0 0 840 706" role="img" aria-labelledby="title desc">
+  <title id="title">手机到 Herdr 的两条连接路径</title>
+  <desc id="desc">手机从静态站点加载 PWA，通过一种网络传输与选中的中继建立加密连接。一个中继服务于 TUI，另一个服务于 herdr-core。桌面 herdr-app 与 Core 中继都访问同一个 core。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1L9 5L1 9Z" fill="#41576a"/></marker>
+    <style>
+      text { font-family: system-ui, 'PingFang SC', 'Noto Sans CJK SC', sans-serif; fill: #173244 }
+      .title { font-size: 25px; font-weight: 700 } .node { font-size: 20px; font-weight: 650 } .detail { font-size: 16px }
+      .wire { fill: none; stroke: #41576a; stroke-width: 2.5; marker-start: url(#arrow); marker-end: url(#arrow) }
+      .box { stroke-width: 1.5 } .tui { fill: #e9f2ff; stroke: #547bb2 } .core { fill: #e5f5ed; stroke: #41836b }
+    </style>
+  </defs>
+  <rect width="840" height="706" rx="14" fill="#fff"/>
+  <text x="32" y="42" class="title">手机到电脑：选择一个中继，进入一套会话</text>
+  <rect x="242" y="69" width="356" height="67" rx="10" fill="#173b52"/>
+  <text x="420" y="98" text-anchor="middle" class="node" style="fill:white">手机 · Herdr Mobile Relay</text>
+  <text x="420" y="122" text-anchor="middle" class="detail" style="fill:#e2f0f7">浏览器 / 主屏幕 PWA</text>
+  <text x="32" y="94" class="detail">HTTPS 静态站点</text>
+  <path d="M34 110H226" fill="none" stroke="#41576a" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="32" y="135" class="detail">加载应用文件</text>
+  <path class="wire" d="M420 145V178"/>
+  <rect x="62" y="187" width="716" height="71" rx="10" fill="#fff6df" stroke="#b59953" class="box"/>
+  <text x="420" y="217" class="node" text-anchor="middle">手机 ↔ 所选中继 · 端到端加密</text>
+  <text x="420" y="242" class="detail" text-anchor="middle">Cloudflare Tunnel、Tailscale Serve，或网关（可升级为 WebRTC 直连）</text>
+  <rect x="20" y="282" width="800" height="404" rx="13" fill="#f6f8fa" stroke="#b7c5ce" stroke-dasharray="6 4"/>
+  <text x="42" y="313" class="node">电脑 studio</text>
+  <path class="wire" d="M225 267V326"/><path class="wire" d="M615 267V326"/>
+  <g text-anchor="middle">
+    <rect x="56" y="335" width="338" height="73" rx="10" class="box tui"/>
+    <text x="225" y="364" class="node">TUI 中继 · studio</text>
+    <text x="225" y="389" class="detail">backend = herdr · 默认端口 8375</text>
+    <rect x="446" y="335" width="338" height="73" rx="10" class="box core"/>
+    <text x="615" y="364" class="node">Core 中继 · studio (core)</text>
+    <text x="615" y="389" class="detail">backend = hc · 默认端口 8377</text>
+  </g>
+  <path class="wire" d="M81 419V479"/><path class="wire" d="M471 419V479"/>
+  <text x="98" y="444" class="detail">本机 Unix socket</text><text x="98" y="467" class="detail">部分操作经 herdr CLI</text>
+  <text x="488" y="444" class="detail">本机 Unix socket</text><text x="488" y="467" class="detail">hello 握手 / JSON-RPC</text>
+  <g text-anchor="middle">
+    <rect x="56" y="490" width="338" height="82" rx="10" class="box tui"/>
+    <text x="225" y="523" class="node">Herdr TUI</text><text x="225" y="550" class="detail">工作区 → 标签页 → 窗格中的进程</text>
+    <rect x="446" y="490" width="338" height="82" rx="10" class="box core"/>
+    <text x="615" y="523" class="node">herdr-core</text><text x="615" y="550" class="detail">终端、前台进程与共享状态</text>
+  </g>
+  <path class="wire" d="M471 582V614"/><text x="489" y="604" class="detail">访问同一 Core 会话</text>
+  <rect x="446" y="624" width="338" height="44" rx="10" fill="#fff" stroke="#41836b" class="box"/>
+  <text x="615" y="653" class="node" text-anchor="middle">herdr-app · 桌面界面</text>
+</svg>
