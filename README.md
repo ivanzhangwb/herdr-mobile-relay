@@ -189,6 +189,7 @@ point the relay at that profile with `HERDR_*_CONFIG_DIRS`:
 | --- | --- |
 | [QUICKSTART.md](QUICKSTART.md) | The fast path, start to paired phone |
 | [docs/mobile-app.md](docs/mobile-app.md) | Every feature: agent list, terminal, devices, speech, notifications |
+| [Android device guide](docs/android.md) | Test a local build over USB, switch languages, and install the app on the home screen |
 | [docs/transports.md](docs/transports.md) | Cloudflare, Tailscale, gateways, direct WebRTC |
 | [docs/herdr-core.md](docs/herdr-core.md) | A second relay for herdr-core (herdr-app) beside the TUI relay |
 | [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md) | The stable tunnel wizard, DNS, and teardown |
