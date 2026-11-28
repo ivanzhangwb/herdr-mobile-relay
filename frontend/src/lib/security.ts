@@ -2,6 +2,7 @@ import { get, writable } from 'svelte/store';
 import { base64UrlDecode, base64UrlEncode } from './base64url';
 import { clearConversationPreviews } from './conversation-cache-control';
 import { DEVICE_CREDENTIAL_KEY, DEVICE_LOCK_KEY } from './config';
+import { localStorageAccess } from './startup-storage';
 import { relayStore } from './store';
 
 
@@ -31,8 +32,8 @@ export function deviceVerificationSupported(): boolean {
 }
 
 export function deviceVerificationEnabled(): boolean {
-  return localStorage.getItem(DEVICE_LOCK_KEY) === 'true'
-    && Boolean(localStorage.getItem(DEVICE_CREDENTIAL_KEY));
+  return localStorageAccess.getItem(DEVICE_LOCK_KEY) === 'true'
+    && Boolean(localStorageAccess.getItem(DEVICE_CREDENTIAL_KEY));
 }
 
 export function initializeDeviceSecurity(): () => void {

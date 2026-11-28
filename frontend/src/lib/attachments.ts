@@ -1,6 +1,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { IncrementalSha256 } from './incremental-sha256';
 import type { ApiError, TargetRef } from './types';
+import type { Translate } from './i18n';
 
 export const DEFAULT_ATTACHMENT_MIME_TYPES = new Set([
   'application/json',
@@ -424,19 +425,21 @@ export class AttachmentBatchController {
   }
 }
 
-export function attachmentIssueText(issue: AttachmentIssue): string {
+export function attachmentIssueText(issue: AttachmentIssue, translate: Translate): string {
   switch (issue.code) {
-    case 'attachment_batch_limit': return `Select at most ${issue.args?.max ?? 'the allowed number of'} files.`;
-    case 'attachment_batch_too_large': return 'These files exceed the attachment batch limit.';
-    case 'attachment_file_too_large': return 'This file exceeds the attachment size limit.';
-    case 'attachment_file_empty': return 'Empty files cannot be attached.';
-    case 'attachment_unknown_mime': return 'This file type is not supported.';
-    case 'attachment_invalid_name': return 'This file name is not supported.';
-    case 'attachment_upload_expired': return 'The upload expired. Restart it to upload from the beginning.';
-    case 'attachment_upload_busy': return 'This device already has the maximum number of active uploads. Finish or cancel one, then retry.';
-    case 'attachment_upload_state_unknown': return 'Upload progress is uncertain. Restart it from the beginning; it will not resume automatically.';
-    case 'attachment_cancel_failed': return 'The local upload was cleared, but the relay could not confirm cancellation.';
-    case 'attachment_invalid_response': return 'The relay returned an invalid upload response.';
-    default: return 'The attachment could not be uploaded.';
+    case 'attachment_batch_limit': return issue.args?.max == null
+      ? translate('Select at most the allowed number of files.')
+      : translate('Select at most {count} files.', { count: String(issue.args.max) });
+    case 'attachment_batch_too_large': return translate('These files exceed the attachment batch limit.');
+    case 'attachment_file_too_large': return translate('This file exceeds the attachment size limit.');
+    case 'attachment_file_empty': return translate('Empty files cannot be attached.');
+    case 'attachment_unknown_mime': return translate('This file type is not supported.');
+    case 'attachment_invalid_name': return translate('This file name is not supported.');
+    case 'attachment_upload_expired': return translate('The upload expired. Restart it to upload from the beginning.');
+    case 'attachment_upload_busy': return translate('This device already has the maximum number of active uploads. Finish or cancel one, then retry.');
+    case 'attachment_upload_state_unknown': return translate('Upload progress is uncertain. Restart it from the beginning; it will not resume automatically.');
+    case 'attachment_cancel_failed': return translate('The local upload was cleared, but the relay could not confirm cancellation.');
+    case 'attachment_invalid_response': return translate('The relay returned an invalid upload response.');
+    default: return translate('The attachment could not be uploaded.');
   }
 }

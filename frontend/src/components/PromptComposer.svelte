@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import AppDialog from '$components/ui/AppDialog.svelte';
   import { agentDisplayName } from '$components/AgentLogo.svelte';
@@ -25,7 +26,7 @@
 
   // blockExplained: the parent already shows why sending is blocked, so the composer does not repeat dispatchBlocked.
   let { agent, frame, readOnly = false, dispatchBlocked: restriction = '', blockExplained = false, attachmentsBlocked = false,
-    placeholder = 'Type a reply…', submitLabel = 'Send prompt', submitAdapter, sending = $bindable(false), onsubmitted }:
+    placeholder, submitLabel, submitAdapter, sending = $bindable(false), onsubmitted }:
     { agent: Agent; frame?: TerminalFrame; readOnly?: boolean; dispatchBlocked?: string; blockExplained?: boolean; attachmentsBlocked?: boolean;
       placeholder?: string; submitLabel?: string; submitAdapter?: ComposerSubmitAdapter; sending?: boolean; onsubmitted?: () => void } = $props();
   const connections = relayStore.connections;
@@ -40,7 +41,7 @@
   let secretValue = $state('');
   const secretState = terminalDraftState(() => agent, () => frame);
   const noEchoActive = $derived(Boolean(frame?.paneId === agent.pane_id && frame?.noEcho));
-  const noEchoPrompt = $derived(frame?.noEchoPrompt || 'Password:');
+  const noEchoPrompt = $derived(frame?.noEchoPrompt || $t('Password:'));
   const draftPersistenceAllowed = $derived(secretState.allowed);
   const dispatchBlocked = $derived(secretState.secretReady ? '' : restriction);
   const inputGate = terminalInputGate(() => agent);
@@ -85,7 +86,7 @@
 
   let attachOpen = $state(false);
   let attachTrigger = $state<HTMLButtonElement>();
-  let uploadStatus = $state('');
+  let uploadStatus = $state<string | [string, Record<string, string | number>]>('');
   let uploadError = $state(false);
   let uploadingAttachment = $state(false);
   let attachmentController = $state.raw<AttachmentBatchController | null>(null);
@@ -128,7 +129,7 @@
     if (!canSend || dispatchBlocked || submitAdapter
       || connection?.status !== 'connected' || relayProtocolError(connection) || connection.inventory.state !== 'ready'
       || promptSlashCommand(promptText)) return;
-    return busySendHint(agent, agentDisplayName(agent.agent || ''));
+    return busySendHint(agent, agentDisplayName(agent.agent || ''), $t);
   });
   const attachmentsLocked = $derived(!attachmentsAvailable || inputLocked || piPromptTarget(agent) || sendingSecret || !targetRef);
   const pickerDisabled = $derived(attachmentsLocked || uploadingAttachment || sending);
@@ -267,17 +268,17 @@
     if (!canSend || !text) return;
     const bridge = Boolean(dispatchBlocked && bridgeReady);
     if (bridge && (!validPiPromptText(text) || !piCapability || !frame)) {
-      relayStore.showToast('Pi prompts must be text only and at most 100,000 bytes.', true);
+      relayStore.showToast($t('Pi prompts must be text only and at most 100,000 bytes.'), true);
       return;
     }
     const validation = adapter?.validate?.(text);
     if (validation) {
-      relayStore.showToast(validation, true);
+      relayStore.showToast($t(validation), true);
       return;
     }
     const target = { ...agent };
     const identity = targetRef!;
-    const sentMessage = adapter?.sentMessage || busySend?.sentMessage || 'Prompt sent.';
+    const busyMessage = busySend?.sentMessage;
     const catalogTarget = slashCatalogIdentity;
     sending = true;
     composer = '';
@@ -293,7 +294,7 @@
           recordRecentSlashCommand(target.agent, command);
         }
       }
-      if (!bridge) relayStore.showToast(sentMessage);
+      if (!bridge) relayStore.showToast(adapter?.sentMessage ? $t(adapter.sentMessage) : busyMessage || $t('Prompt sent.'));
       if (mounted && targetRefMatchesAgent(identity, agent)) {
         uploadStatus = '';
         uploadError = false;
@@ -303,8 +304,8 @@
       const unknown = dispatchFlag(error, 'dispatched_unknown');
       if (mounted && targetRefMatchesAgent(identity, agent) && !composer && !unknown
         && (!adapter?.filter || dispatchFlag(error, 'not_started'))) composer = submittedDraft;
-      const detail = error instanceof Error ? error.message : adapter?.failureMessage || 'Prompt could not be sent.';
-      if (!bridge || !unknown) relayStore.showToast(unknown ? `${detail} Check the terminal before sending again.` : detail, true);
+      const detail = error instanceof Error ? error.message : $t(adapter?.failureMessage || 'Prompt could not be sent.');
+      if (!bridge || !unknown) relayStore.showToast(unknown ? $t('{detail} Check the terminal before sending again.', { detail }) : detail, true);
     } finally {
       sent();
       sending = false;
@@ -324,11 +325,11 @@
     secretValue = '';
     try {
       await relayStore.sendSecret(target, secret, frame);
-      relayStore.showToast('Password sent to the terminal.');
+      relayStore.showToast($t('Password sent to the terminal.'));
     } catch (error) {
       const message = error instanceof Error && error.message
         ? error.message
-        : 'The password could not be sent.';
+        : $t('The password could not be sent.');
       relayStore.showToast(message, true);
     } finally {
       sendingSecret = false;
@@ -423,7 +424,9 @@
     }
     const prefix = composer && !composer.endsWith('\n') ? '\n' : '';
     composer += `${prefix}${attachments.map((attachment) => `Attachment: ${attachment.ref}`).join('\n')}\n`;
-    uploadStatus = `Attached ${attachments.map((attachment) => attachment.name).join(', ')}${rejected.length ? `; ${rejected.length} rejected` : ''}`;
+    uploadStatus = [rejected.length ? 'Attached {names}; {count} rejected' : 'Attached {names}', {
+      names: attachments.map((attachment) => attachment.name).join(', '), count: rejected.length,
+    }];
     uploadError = rejected.length > 0;
     if (!rejected.length) attachmentSnapshot = null;
   }
@@ -436,7 +439,7 @@
     attachmentController = null;
   }
 
-  function beginUpload(status: string) {
+  function beginUpload(status: typeof uploadStatus) {
     attachmentGeneration += 1;
     uploadingAttachment = true;
     uploadStatus = status;
@@ -458,7 +461,7 @@
     const selected = [...files];
     const target = { ...agent };
     const identity = targetRefForAgent(target)!;
-    beginUpload(`Uploading ${selected.length} attachment${selected.length === 1 ? '' : 's'}…`);
+    beginUpload([selected.length === 1 ? 'Uploading {count} attachment…' : 'Uploading {count} attachments…', { count: selected.length }]);
     let controller: AttachmentBatchController | null = null;
     try {
       const previous = attachmentController;
@@ -553,37 +556,37 @@
 </script>
 <div class="prompt-composer">
     {#if slashMenuOpen}
-      <section class="slash-command-popover" aria-label="Command suggestions">
+      <section class="slash-command-popover" aria-label={$t('Command suggestions')}>
         <header class="slash-command-header">
-          <strong>Commands</strong>
+          <strong>{$t('Commands')}</strong>
           {#if !slashCatalogLoading && !slashCatalogUnavailable}
-            <span>{filteredSlashCommands.length}{slashMatchesHidden ? '+' : ''} matching</span>
+            <span>{$t('{count}{more} matching', { count: filteredSlashCommands.length, more: slashMatchesHidden ? '+' : '' })}</span>
           {:else}
-            <span>Type to filter</span>
+            <span>{$t('Type to filter')}</span>
           {/if}
         </header>
         {#if slashCatalog.status === 'partial'}
-          <p class="slash-command-status" role="status">Runtime command discovery is incomplete. Loaded extensions and prompts may be missing; you can still send a command manually.</p>
+          <p class="slash-command-status" role="status">{$t('Runtime command discovery is incomplete. Loaded extensions and prompts may be missing; you can still send a command manually.')}</p>
         {:else if slashCatalog.status === 'loading'}
-          <p class="slash-command-status" role="status">Pi is loading command resources. Refresh when loading finishes.</p>
+          <p class="slash-command-status" role="status">{$t('Pi is loading command resources. Refresh when loading finishes.')}</p>
         {:else if slashCatalog.status === 'unavailable'}
-          <p class="slash-command-status" role="status">Runtime command discovery is unavailable. You can still send a command manually.</p>
+          <p class="slash-command-status" role="status">{$t('Runtime command discovery is unavailable. You can still send a command manually.')}</p>
         {/if}
         <button type="button" onclick={() => void refreshSlashCommands()} disabled={slashCatalogLoading}>
-          Refresh commands
+          {$t('Refresh commands')}
         </button>
         {#if slashCatalogLoading}
-          <p class="slash-command-status" role="status">{slashCatalog.commands.length ? 'Refreshing commands…' : 'Loading commands…'}</p>
+          <p class="slash-command-status" role="status">{slashCatalog.commands.length ? $t('Refreshing commands…') : $t('Loading commands…')}</p>
         {:else if slashCatalogUnavailable}
-          <p class="slash-command-status" role="status">Suggestions unavailable — you can still send this command.</p>
+          <p class="slash-command-status" role="status">{$t('Suggestions unavailable — you can still send this command.')}</p>
         {:else if !filteredSlashCommands.length}
-          <p class="slash-command-status" role="status">No matching command — you can still send it.</p>
+          <p class="slash-command-status" role="status">{$t('No matching command — you can still send it.')}</p>
         {/if}
         <div
           id="slash-command-options"
           class="slash-command-menu"
           role="listbox"
-          aria-label="Slash commands"
+          aria-label={$t('Slash commands')}
           aria-busy={slashCatalogLoading}
         >
           {#each filteredSlashCommands as entry, index (entry.command)}
@@ -608,24 +611,24 @@
           {/each}
         </div>
         {#if !slashCatalogLoading && slashCatalog.truncated}
-          <p class="slash-command-limit" role="status">Command suggestions may be incomplete because a discovery limit was reached. Typing searches only loaded suggestions; you can still send a command manually.</p>
+          <p class="slash-command-limit" role="status">{$t('Command suggestions may be incomplete because a discovery limit was reached. Typing searches only loaded suggestions; you can still send a command manually.')}</p>
         {/if}
         {#if !slashCatalogLoading && slashMatchesHidden}
-          <p class="slash-command-display-limit" role="status">More matching commands are hidden; keep typing to narrow the list.</p>
+          <p class="slash-command-display-limit" role="status">{$t('More matching commands are hidden; keep typing to narrow the list.')}</p>
         {/if}
       </section>
     {/if}
     {#if noEchoActive}
-      <section class="secret-prompt" aria-label="Hidden terminal prompt">
+      <section class="secret-prompt" aria-label={$t('Hidden terminal prompt')}>
         <p id="secret-prompt-line" role="status">
-          The terminal is asking for a hidden value: <strong>{noEchoPrompt}</strong>
+          {$t('The terminal is asking for a hidden value:')} <strong>{noEchoPrompt}</strong>
         </p>
         {#if connection?.capabilities.includes('secret_input')}
           <div class="secret-prompt-row">
             <input
               bind:value={secretValue}
               type="password"
-              aria-label="Value for the hidden terminal prompt"
+              aria-label={$t('Value for the hidden terminal prompt')}
               aria-describedby="secret-prompt-line"
               autocomplete="off"
               autocapitalize="none"
@@ -637,32 +640,32 @@
             <Button
               size="sm"
               disabled={!secretReady || Boolean(dispatchBlocked) || !secretValue || sendingSecret || sending || uploadingAttachment}
-              aria-label="Send hidden value"
+              aria-label={$t('Send hidden value')}
               onclick={submitSecret}
-            >{sendingSecret ? '…' : 'Send'}</Button>
+            >{sendingSecret ? '…' : $t('Send')}</Button>
           </div>
-          <p class="hint">Typed straight into the terminal: never saved on this phone and never written to activity.</p>
-          {#if !secretReady}<p role="status">Wait for fresh terminal context, or inspect uncertain delivery in Terminal.</p>{/if}
+          <p class="hint">{$t('Typed straight into the terminal: never saved on this phone and never written to activity.')}</p>
+          {#if !secretReady}<p role="status">{$t('Wait for fresh terminal context, or inspect uncertain delivery in Terminal.')}</p>{/if}
         {:else}
-          <p class="hint">This relay does not support hidden input; answer at the computer.</p>
+          <p class="hint">{$t('This relay does not support hidden input; answer at the computer.')}</p>
         {/if}
       </section>
     {/if}
-    <form class="term-input" aria-label="Send a prompt" aria-busy={sending || uploadingAttachment} onsubmit={(event) => { event.preventDefault(); void sendPrompt(); }}>
+    <form class="term-input" aria-label={$t('Send a prompt')} aria-busy={sending || uploadingAttachment} onsubmit={(event) => { event.preventDefault(); void sendPrompt(); }}>
       {#if attachmentsAvailable}
         <button type="button" class="button button-ghost button-icon attach-trigger" bind:this={attachTrigger} disabled={pickerDisabled}
-          aria-label="Attach" aria-haspopup="dialog" aria-expanded={attachOpen} onclick={() => { attachOpen = true; }}>
+          aria-label={$t('Attach')} aria-haspopup="dialog" aria-expanded={attachOpen} onclick={() => { attachOpen = true; }}>
           <svg class="header-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
           </svg>
         </button>
         <input bind:this={imageInput} type="file" accept="image/*" multiple hidden onchange={selectFiles} />
         <input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp,text/plain,text/markdown,text/csv,application/json,application/pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp" multiple hidden onchange={selectFiles} />
-        <AppDialog id="composer-attach" title="Attach" bind:open={attachOpen} onDismiss={focusAttach}>
+        <AppDialog id="composer-attach" title={$t('Attach')} bind:open={attachOpen} onDismiss={focusAttach}>
           <div class="chrome-actions">
-            <Button variant="secondary" disabled={pickerDisabled} onclick={() => pickFile(imageInput)}>Attach photos</Button>
-            <Button variant="secondary" disabled={pickerDisabled} onclick={() => pickFile(fileInput)}>Attach files</Button>
-            <Button variant="ghost" onclick={closeAttach}>Close</Button>
+            <Button variant="secondary" disabled={pickerDisabled} onclick={() => pickFile(imageInput)}>{$t('Attach photos')}</Button>
+            <Button variant="secondary" disabled={pickerDisabled} onclick={() => pickFile(fileInput)}>{$t('Attach files')}</Button>
+            <Button variant="ghost" onclick={closeAttach}>{$t('Close')}</Button>
           </div>
         </AppDialog>
       {/if}
@@ -672,9 +675,9 @@
           bind:value={composer}
           rows="1"
           disabled={readOnly}
-          placeholder={busySend?.placeholder ?? placeholder}
+          placeholder={busySend?.placeholder ?? placeholder ?? $t('Type a reply…')}
           role="combobox"
-          aria-label="Prompt"
+          aria-label={$t('Prompt')}
           aria-describedby={busySend && busySendDescription}
           aria-autocomplete="list"
           aria-haspopup="listbox"
@@ -691,26 +694,26 @@
           onpaste={paste}
         ></textarea>
         <span id={busySendDescription} hidden>{busySend?.description}</span>
-        {#if composer}<button type="button" class="input-clear" aria-label="Clear prompt text" onclick={clearComposer}>×</button>{/if}
+        {#if composer}<button type="button" class="input-clear" aria-label={$t('Clear prompt text')} onclick={clearComposer}>×</button>{/if}
       </div>
-      <Button type="submit" size="icon" disabled={!canSend || !promptText} aria-label={sending ? 'Submitting input' : submitLabel} >{sending ? '…' : '➤'}</Button>
+      <Button type="submit" size="icon" disabled={!canSend || !promptText} aria-label={sending ? $t('Submitting input') : submitLabel ?? $t('Send prompt')} >{sending ? '…' : '➤'}</Button>
     </form>
     {#if !readOnly && attachmentSnapshot?.items.length}
       <AttachmentProgress snapshot={attachmentSnapshot} restartDisabled={attachmentsLocked || sending} oncancel={cancelAttachmentUpload} onrestart={restartAttachmentUpload} />
     {/if}
     {#if !readOnly && piDelivery.uncertain}
       <div class="hint" role="status">
-        <span>{piDelivery.error || (piDelivery.handed ? 'Sent to Pi — not confirmed' : 'Pi send not confirmed')}</span>
-        <button type="button" disabled={readOnly || $securityState.locked} onclick={() => piDelivery.acknowledge()}>I checked — allow another send</button>
+        <span>{piDelivery.error ? $t(piDelivery.error) : (piDelivery.handed ? $t('Sent to Pi — not confirmed') : $t('Pi send not confirmed'))}</span>
+        <button type="button" disabled={readOnly || $securityState.locked} onclick={() => piDelivery.acknowledge()}>{$t('I checked — allow another send')}</button>
       </div>
-    {:else if bridgeReady && !piDelivery.pending}<p class="hint">Pi bridge: unconfirmed send, no terminal keys.</p>
+    {:else if bridgeReady && !piDelivery.pending}<p class="hint">{$t('Pi bridge: unconfirmed send, no terminal keys.')}</p>
     {:else if dispatchBlocked && !blockExplained && !readOnly && !deliveryBlocked}
-      <p class="hint" role="status">{piPromptTarget(agent) && !piCapability ? 'For live Pi replies, find Pi Integration in Settings and enable it, then /reload Pi.' : dispatchBlocked}</p>
+      <p class="hint" role="status">{piPromptTarget(agent) && !piCapability ? $t('For live Pi replies, find Pi Integration in Settings and enable it, then /reload Pi.') : $t(dispatchBlocked)}</p>
     {/if}
-    {#if uploadStatus}<p class:error={uploadError} class="upload-status" role="status">{uploadStatus}</p>{/if}
-    {#if draftPersistenceWarning && (composer || draftPersistenceError)}<p class="draft-status" class:error={draftPersistenceError} role="status">{draftPersistenceWarning}</p>{/if}
+    {#if uploadStatus}<p class:error={uploadError} class="upload-status" role="status">{typeof uploadStatus === 'string' ? $t(uploadStatus) : $t(...uploadStatus)}</p>{/if}
+    {#if draftPersistenceWarning && (composer || draftPersistenceError)}<p class="draft-status" class:error={draftPersistenceError} role="status">{$t(draftPersistenceWarning)}</p>{/if}
 
   {#if !readOnly && !targetRef}
-    <p class="upload-status error" role="status">Attachments and sending need a stable target. Wait for the agent inventory to refresh.</p>
+    <p class="upload-status error" role="status">{$t('Attachments and sending need a stable target. Wait for the agent inventory to refresh.')}</p>
   {/if}
 </div>

@@ -7,6 +7,7 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Switch the phone app between English and Simplified Chinese in Settings. The app follows your browser language on first use and remembers your choice on this device.
 - Search Settings by label without leaving the page. Clear the search to see
   all settings again.
 - When you can send a prompt to a working Claude Code, Codex, Pi, Oh My Pi or

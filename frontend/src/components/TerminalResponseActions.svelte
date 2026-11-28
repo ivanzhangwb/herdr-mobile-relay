@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import Button from '$components/ui/Button.svelte';
   import { agentKind } from '$lib/agents';
   import { copyText } from '$lib/clipboard';
@@ -68,7 +69,7 @@
         const text = String(result.data?.text || '');
         if (text.trim()) return { text, exact: true, failure: '' };
       } catch (error) {
-        failure = error instanceof Error && error.message ? error.message : 'Could not copy the agent response.';
+        failure = error instanceof Error && error.message ? error.message : $t('Could not copy the agent response.');
         if (haltOnCopyFailure) return { text: '', exact: false, failure };
       }
     }
@@ -78,7 +79,7 @@
         const latest = page.entries.findLast((entry) => entry.role === 'assistant' && entry.text.trim());
         if (latest) return { text: latest.text, exact: true, failure: '' };
       } catch (error) {
-        failure ||= error instanceof Error && error.message ? error.message : 'Could not read the conversation.';
+        failure ||= error instanceof Error && error.message ? error.message : $t('Could not read the conversation.');
       }
     }
     return { text: terminalCopyText, exact: false, failure };
@@ -122,21 +123,21 @@
     }
     if (!text) text = terminalCopyText || plainText;
     if (!text.trim()) {
-      relayStore.showToast('No terminal output is available to copy.', true);
+      relayStore.showToast($t('No terminal output is available to copy.'), true);
       return;
     }
     const hasCompletedResponse = copiedAgentResponse || Boolean(terminalCopyText.trim());
     const target = hasCompletedResponse ? responseElement : transcriptElement;
     const copiedMessage = copiedAgentResponse
-      ? 'Agent response copied.'
+      ? $t('Agent response copied.')
       : hasCompletedResponse
-        ? 'Final response copied.'
-        : 'Copied the visible terminal output.';
+        ? $t('Final response copied.')
+        : $t('Copied the visible terminal output.');
     const selectedMessage = copiedAgentResponse
-      ? 'Output selected. Use your browser Copy command.'
+      ? $t('Output selected. Use your browser Copy command.')
       : hasCompletedResponse
-        ? 'Final response selected. Use your browser Copy command.'
-        : 'Output selected. Use your browser Copy command.';
+        ? $t('Final response selected. Use your browser Copy command.')
+        : $t('Output selected. Use your browser Copy command.');
     if (await copyText(text)) {
       relayStore.showToast(copiedMessage);
     } else {
@@ -151,11 +152,11 @@
     const text = copiedAgentResponseText;
     if (!text.trim()) return;
     if (await copyText(text)) {
-      relayStore.showToast('Agent response copied.');
+      relayStore.showToast($t('Agent response copied.'));
     } else {
       agentResponsePreviewElement.focus({ preventScroll: true });
       agentResponsePreviewElement.select();
-      relayStore.showToast('Output selected. Use your browser Copy command.');
+      relayStore.showToast($t('Output selected. Use your browser Copy command.'));
     }
   }
 
@@ -173,7 +174,7 @@
 
 <textarea
   class="sr-only"
-  aria-label="Full terminal transcript"
+  aria-label={$t('Full terminal transcript')}
   readonly
   tabindex="-1"
   bind:this={transcriptElement}
@@ -181,23 +182,23 @@
 ></textarea>
 <textarea
   class="sr-only"
-  aria-label="Latest final response"
+  aria-label={$t('Latest final response')}
   readonly
   tabindex="-1"
   bind:this={responseElement}
   value={terminalCopyText}
 ></textarea>
 {#if copiedAgentResponseText}
-  <section class="agent-response-preview" aria-label="Copied agent response">
+  <section class="agent-response-preview" aria-label={$t('Copied agent response')}>
     <div class="agent-response-preview-header">
-      <strong>Markdown response</strong>
+      <strong>{$t('Markdown response')}</strong>
       <div class="agent-response-preview-actions">
-        <Button variant="secondary" size="sm" onclick={copyDisplayedAgentResponse}>Copy markdown</Button>
-        <Button variant="ghost" size="sm" onclick={dismissCopiedAgentResponse}>Dismiss</Button>
+        <Button variant="secondary" size="sm" onclick={copyDisplayedAgentResponse}>{$t('Copy markdown')}</Button>
+        <Button variant="ghost" size="sm" onclick={dismissCopiedAgentResponse}>{$t('Dismiss')}</Button>
       </div>
     </div>
     <textarea
-      aria-label="Copied agent response markdown"
+      aria-label={$t('Copied agent response markdown')}
       readonly
       bind:this={agentResponsePreviewElement}
       value={copiedAgentResponseText}
@@ -208,9 +209,9 @@
   <Button
     variant="secondary"
     size="sm"
-    aria-label={copyingAgentResponse ? 'Copying…' : 'Copy'}
+    aria-label={copyingAgentResponse ? $t('Copying…') : $t('Copy')}
     aria-busy={copyingAgentResponse}
-    title={copyingAgentResponse ? 'Copying…' : 'Copy output'}
+    title={copyingAgentResponse ? $t('Copying…') : $t('Copy output')}
     disabled={copyingAgentResponse || busy}
     onclick={copyTerminalOutput}
   >{@render copyIcon()}</Button>
@@ -218,11 +219,11 @@
     <Button
       variant="secondary"
       size="sm"
-      aria-label={$speechState === 'speaking' ? 'Stop reading response' : 'Read latest response aloud'}
-      title={$speechState === 'speaking' ? 'Stop reading' : `Read latest response in ${speechLanguageLabel($speechLanguage)}`}
+      aria-label={$speechState === 'speaking' ? $t('Stop reading response') : $t('Read latest response aloud')}
+      title={$speechState === 'speaking' ? $t('Stop reading') : $t('Read latest response in {language}', { language: $t(speechLanguageLabel($speechLanguage)) })}
       aria-busy={fetchingSpeechText}
       disabled={fetchingSpeechText}
       onclick={() => { void speakTerminalResponse(); }}
-    >{$speechState === 'speaking' ? 'Stop' : 'Speak'}</Button>
+    >{$speechState === 'speaking' ? $t('Stop') : $t('Speak')}</Button>
   {/if}
 </div>

@@ -1,8 +1,11 @@
+import type { Translate } from './i18n';
 import { pathBase } from './paths';
 
 export const launchAbandoned = 'Launch confirmation stopped. Check Agents before starting again; the desktop launch may still finish.';
 export const launchConfirmed = 'Start confirmed. Refreshing agent list.';
-export const launchError = (error: Error) => `${error.message}. Check Agents before starting again; a tab may already exist.`;
+export const launchError = (error: Error, translate: Translate) => translate(
+  '{error}. Check Agents before starting again; a tab may already exist.', { error: translate(error.message) },
+);
 export const launchWorkspaceSuffix = ' The desktop keeps its current focus.';
 export const launchDirectoryUnavailable = 'Update and restart this computer’s relay to browse directories.';
 export const launchTaskHint = 'Sent to the agent as its first prompt after it starts.';

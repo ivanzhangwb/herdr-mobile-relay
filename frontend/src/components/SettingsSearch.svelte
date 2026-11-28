@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   let { root }: { root?: HTMLElement } = $props();
   let query = $state('');
   let noMatches = $state(false);
@@ -42,7 +43,8 @@
       for (const label of page.querySelectorAll<HTMLElement>('.card :is(legend, label, button, summary)')) {
         if (label.closest(excluded)) continue;
         const unit = label.closest('form, [data-settings-pinned]') ?? label;
-        const match = normalize(labelText(label)).includes(needle);
+        const aliases = label.closest('[data-settings-search]')?.getAttribute('data-settings-search')?.split('|') ?? [];
+        const match = [labelText(label), ...aliases].some((text) => normalize(text).includes(needle));
         found ||= match;
         matches.set(unit, matches.get(unit) || match);
       }
@@ -85,7 +87,7 @@
 </script>
 
 <label class="settings-search">
-  Search settings
+  {$t('Search settings')}
   <input type="search" bind:value={query} autocomplete="off" spellcheck="false" autocapitalize="off" />
 </label>
-<p class="settings-search-status" role="status">{noMatches ? 'No settings match.' : ''}</p>
+<p class="settings-search-status" role="status">{noMatches ? $t('No settings match.') : ''}</p>

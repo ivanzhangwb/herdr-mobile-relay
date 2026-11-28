@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import type { OmoTodoState } from '$lib/types';
 
   type OmoTaskStatus = OmoTodoState['phases'][number]['tasks'][number]['status'];
@@ -28,8 +29,8 @@
 <section class="omo-plan" aria-labelledby={headingId}>
   <header>
     <div>
-      <h3 id={headingId}>Oh My OpenCode plan</h3>
-      <span class="omo-read-only">Read only</span>
+      <h3 id={headingId}>{$t('Oh My OpenCode plan')}</h3>
+      <span class="omo-read-only">{$t('Read only')}</span>
     </div>
     {#if updatedAt}
       <time datetime={plan.updated_at}>{updatedAt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</time>
@@ -38,12 +39,12 @@
 
   {#if !plan.available}
     <p class="omo-plan-state" role="status">
-      Plan unavailable{#if plan.reason_code} <code>{plan.reason_code}</code>{/if}
+      {$t('Plan unavailable')}{#if plan.reason_code} <code>{plan.reason_code}</code>{/if}
     </p>
   {:else if !hasTasks}
-    <p class="omo-plan-state">No todo stages were reported.</p>
+    <p class="omo-plan-state">{$t('No todo stages were reported.')}</p>
   {:else}
-    <ol class="omo-phases" aria-label="Plan stages">
+    <ol class="omo-phases" aria-label={$t('Plan stages')}>
       {#each plan.phases as phase, phaseIndex (`${phase.name}:${phaseIndex}`)}
         <li class="omo-phase">
           <h4>{phase.name}</h4>
@@ -53,7 +54,7 @@
                 <span class="omo-stage-mark" aria-hidden="true"></span>
                 <span class="omo-stage-content">
                   <span>{task.content}</span>
-                  <small>{STATUS_LABELS[task.status]}</small>
+                  <small>{$t(STATUS_LABELS[task.status])}</small>
                 </span>
               </li>
             {/each}
@@ -64,7 +65,7 @@
   {/if}
 
   {#if plan.truncated}
-    <p class="omo-plan-limit" role="status">Additional plan stages were omitted by the source.</p>
+    <p class="omo-plan-limit" role="status">{$t('Additional plan stages were omitted by the source.')}</p>
   {/if}
 </section>
 

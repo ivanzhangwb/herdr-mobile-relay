@@ -1,4 +1,6 @@
+import { get } from 'svelte/store';
 import { displayName, hostLabel } from './agents';
+import { locale, t } from './i18n';
 import type { Activity, Agent } from './types';
 
 export interface DailyAgentSummary {
@@ -133,11 +135,13 @@ export function dailyActivitySummary(
   };
 }
 
-export function formatWorkingDuration(milliseconds: number): string {
+export function formatWorkingDuration(milliseconds: number, translate = get(t), numbers = new Intl.NumberFormat(get(locale))): string {
   const minutes = Math.max(0, Math.round(milliseconds / 60_000));
-  if (milliseconds > 0 && minutes === 0) return '<1m';
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
+  if (milliseconds > 0 && minutes === 0) return translate('<1m');
+  if (minutes < 60) return translate('{count}m', { count: numbers.format(minutes) });
+  const hours = numbers.format(Math.floor(minutes / 60));
   const remainder = minutes % 60;
-  return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
+  return remainder
+    ? translate('{hours}h {minutes}m', { hours, minutes: numbers.format(remainder) })
+    : translate('{count}h', { count: hours });
 }

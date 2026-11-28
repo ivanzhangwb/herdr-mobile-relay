@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import CodeTokens from '$components/CodeTokens.svelte';
   import { fileLanguage, fitsSyntaxBudget, loadCodeColours, type LoadSyntax, type ScanCode } from '$lib/code-reading';
   import ToolPayload from '$components/ToolPayload.svelte';
@@ -15,7 +16,7 @@
   } = $props();
 
   let open = $state(false);
-  const label = $derived(diff?.kind === 'write' ? 'Written content' : 'Requested change');
+  const label = $derived(diff?.kind === 'write' ? $t('Written content') : $t('Requested change'));
   const fileName = $derived(diff?.path.split(/[\\/]/u).pop() || diff?.path);
 
   function preserveToolState(node: HTMLDetailsElement, initial: { state: ConversationMessageViewState; key: string }) {
@@ -59,10 +60,10 @@
     {#if diff}
       <small class="edit-filename">{fileName}</small>
       <small class="edit-counts" aria-hidden="true">+{diff.added} / -{diff.removed}</small>
-      <span class="sr-only">{diff.added} {diff.added === 1 ? 'line' : 'lines'} added, {diff.removed} {diff.removed === 1 ? 'line' : 'lines'} removed</span>
+      <span class="sr-only">{$t('{added}, {removed}', { added: $t(diff.added === 1 ? '{count} line added' : '{count} lines added', { count: diff.added }), removed: $t(diff.removed === 1 ? '{count} line removed' : '{count} lines removed', { count: diff.removed }) })}</span>
     {/if}
-    <small>{tool.state || (tool.error ? 'failed' : tool.output ? 'completed' : 'called')}</small>
-    {#if tool.parentId}<small>nested tool</small>{/if}
+    <small>{$t(tool.state || (tool.error ? 'failed' : tool.output ? 'completed' : 'called'))}</small>
+    {#if tool.parentId}<small>{$t('nested tool')}</small>{/if}
   </summary>
   <div class="conversation-tool-detail">
     {#if diff}
@@ -71,18 +72,18 @@
           <p class="edit-path">{diff.path}</p>
           <h4>{label}</h4>
           <pre aria-label={label} bind:this={preview}>{#each rows as { row, sign, tone, tokens }, index (index)}<span class={`workspace-diff-line ${tone}`}>{#if tokens}{sign}<CodeTokens {tokens} />{:else}{row}{/if}</span>{/each}</pre>
-          {#if diff.truncated}<p>Diff truncated</p>{/if}
+          {#if diff.truncated}<p>{$t('Diff truncated')}</p>{/if}
         </section>
       {/if}
     {:else if tool.input}
-      <ToolPayload label="Input" raw={tool.input} />
+      <ToolPayload label={$t('Input')} raw={tool.input} />
     {/if}
     {#if tool.output}
-      <ToolPayload label="Output" raw={tool.output} />
+      <ToolPayload label={$t('Output')} raw={tool.output} />
     {:else}
-      <p>{tool.state === 'running' ? 'Waiting for tool output…' : 'No output was captured in this session log.'}</p>
+      <p>{tool.state === 'running' ? $t('Waiting for tool output…') : $t('No output was captured in this session log.')}</p>
     {/if}
-    {#if tool.truncated}<p>Tool detail was truncated by the relay.</p>{/if}
+    {#if tool.truncated}<p>{$t('Tool detail was truncated by the relay.')}</p>{/if}
   </div>
 </details>
 

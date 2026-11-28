@@ -411,11 +411,12 @@ describe('relay command store', () => {
       if (key === 'herdr_pane_agent_view_overrides') throw new Error('read only');
       nativeRemove(key);
     });
-    const toast = vi.spyOn(relayStore, 'showToast');
     relayStore.removeRelay(relayId);
     expect(get(relayStore.relayConfigs).some((relay) => relay.id === relayId)).toBe(false);
     expect(get(paneAgentViewOverrides)).toEqual({ [paneViewPreferenceKey(pane)!]: 'conversation' });
-    expect(toast).toHaveBeenCalledWith('Could not clear saved pane view preferences on this device.', true);
+    expect(get(relayStore.toast)).toMatchObject({
+      message: 'Could not clear saved pane view preferences on this device.', error: true,
+    });
     remove.mockRestore();
   });
 

@@ -119,7 +119,7 @@ describe('finished release directory', () => {
     expect(allScripts).toContain(`assets/${scanner}`);
     expect(read(descriptor.files.javascript.path).toString('utf8').match(/import\([`'"].*?syntax-colours-\d+\.js[`'"]\)/u)?.[0]).toContain(`./${scanner}`);
     for (const name of allScripts) {
-      const standalone = !name.endsWith(`-${descriptor.assets}.js`);
+      const standalone = !name.endsWith(`-${descriptor.assets}.js`) || name.startsWith('assets/zh-');
       checkLazyScript(read(name).toString('utf8'), scriptName, standalone);
     }
   });

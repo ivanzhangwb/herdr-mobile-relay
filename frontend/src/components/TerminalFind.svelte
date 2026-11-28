@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onMount, tick, untrack } from 'svelte';
   import Button from '$components/ui/Button.svelte';
   import {
@@ -206,13 +207,13 @@
 {/snippet}
 
 {#if findOpen}
-  <section class="terminal-find" aria-label="Find in terminal">
+  <section class="terminal-find" aria-label={$t('Find in terminal')}>
     <input
       bind:this={findInputElement}
       bind:value={findQuery}
       type="search"
-      aria-label="Find in terminal output"
-      placeholder="Find in terminal"
+      aria-label={$t('Find in terminal output')}
+      placeholder={$t('Find in terminal')}
       autocomplete="off"
       autocapitalize="none"
       spellcheck="false"
@@ -222,19 +223,19 @@
     {#if findQuery.trim()}
       <span class="terminal-find-count" role="status" aria-live="polite">
         {#if !terminalFind.matches.length}
-          No matches
+          {$t('No matches')}
         {:else}
-          {activeFindIndex + 1} of {terminalFind.matches.length}{terminalFind.truncated ? '+' : ''}
+          {$t('{current} of {total}{more}', { current: activeFindIndex + 1, total: terminalFind.matches.length, more: terminalFind.truncated ? '+' : '' })}
         {/if}
       </span>
     {/if}
-    <Button variant="secondary" size="sm" aria-label="Previous match" disabled={!terminalFind.matches.length} onclick={() => revealFindMatch(activeFindIndex - 1)}>
+    <Button variant="secondary" size="sm" aria-label={$t('Previous match')} disabled={!terminalFind.matches.length} onclick={() => revealFindMatch(activeFindIndex - 1)}>
       {@render findPreviousIcon()}
     </Button>
-    <Button variant="secondary" size="sm" aria-label="Next match" disabled={!terminalFind.matches.length} onclick={() => revealFindMatch(activeFindIndex + 1)}>
+    <Button variant="secondary" size="sm" aria-label={$t('Next match')} disabled={!terminalFind.matches.length} onclick={() => revealFindMatch(activeFindIndex + 1)}>
       {@render findNextIcon()}
     </Button>
-    <Button variant="ghost" size="sm" aria-label="Close find" onclick={closeTerminalFind}>
+    <Button variant="ghost" size="sm" aria-label={$t('Close find')} onclick={closeTerminalFind}>
       {@render findCloseIcon()}
     </Button>
   </section>

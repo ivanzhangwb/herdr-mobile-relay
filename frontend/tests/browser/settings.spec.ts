@@ -41,6 +41,30 @@ test('filters visible Settings labels in place without touching values, history 
   expect(await commands(page)).toEqual([]);
 });
 
+test('finds the app language in either language and keeps the preference after reload', async ({ page }) => {
+  await boot(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Search settings' });
+  await search.fill('应用语言');
+  const englishLanguage = page.getByRole('combobox', { name: 'App Language' });
+  await expect(englishLanguage).toBeVisible();
+  await englishLanguage.selectOption('zh-CN');
+
+  await expect(page.getByRole('heading', { name: '设置', level: 2, exact: true })).toBeVisible();
+  const chineseSearch = page.getByRole('searchbox', { name: '搜索设置' });
+  await expect(chineseSearch).toHaveValue('应用语言');
+  await chineseSearch.fill('App Language');
+  await expect(page.getByRole('combobox', { name: '应用语言' })).toBeVisible();
+  await chineseSearch.fill('中继名称');
+  await expect(page.getByRole('textbox', { name: '中继名称', exact: true })).toBeVisible();
+  await chineseSearch.fill('no-settings-fixture');
+  await expect(page.getByText('没有匹配的设置。')).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect(page.getByRole('combobox', { name: '应用语言' })).toHaveValue('zh-CN');
+});
+
 test('keeps the Add Relay form usable while filtering Settings', async ({ page }) => {
   await boot(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -105,7 +129,7 @@ test('downloads a missing relay speech voice from Settings', async ({ page }) =>
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('switch', { name: 'Read Responses Aloud' })).toBeChecked();
-  await page.getByLabel('Language').selectOption('fr');
+  await page.getByLabel('Language', { exact: true }).selectOption('fr');
   await expect(page.getByRole('status').filter({ hasText: 'No French voice on Fedora' })).toBeVisible();
 
   const englishRow = page.getByLabel('English voice on Fedora', { exact: true });

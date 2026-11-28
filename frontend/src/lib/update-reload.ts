@@ -1,3 +1,5 @@
+import { get } from 'svelte/store';
+import { t } from './i18n';
 import { relayStore } from './store';
 import type { AppUpdateStatus, RelayConnectionView } from './types';
 import {
@@ -47,7 +49,7 @@ export function createRelayUpdateObserver() {
 
 function reloadIntoUpdate(version: string) {
   void reloadUpdatedSameOriginApp(version).then((reloaded) => {
-    const held = reloadHeldMessage();
+    const held = reloadHeldMessage(get(t));
     if (!reloaded && held) relayStore.showToast(held, true);
   });
 }
@@ -58,6 +60,6 @@ function reloadAfterRelayUpdate(relayId: string, connection: RelayConnectionView
   const revision = connection.revision.replace(/-dirty$/, '');
   if (!revision || !pending.revision.startsWith(revision)) return;
   clearPendingRelayUpdate(relayId);
-  relayStore.showToast(`${connection.relay.label} updated to v${pending.version}.`);
+  relayStore.showLocalizedToast('{relay} updated to v{version}.', false, { relay: connection.relay.label, version: pending.version });
   if (relayServesCurrentOrigin(connection.relay.url)) reloadIntoUpdate(pending.version);
 }

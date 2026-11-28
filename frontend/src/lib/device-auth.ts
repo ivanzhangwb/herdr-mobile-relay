@@ -83,7 +83,7 @@ export class ExpiredDeviceInvitation extends Error {}
  */
 export class BrowserDeviceCredentialStore {
   constructor(
-    private readonly storage: Storage,
+    private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
     private readonly now: () => number = Date.now,
   ) {}
 

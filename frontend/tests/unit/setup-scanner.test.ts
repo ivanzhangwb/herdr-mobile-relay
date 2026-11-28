@@ -3,6 +3,7 @@ import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ScanSetupCode from '$components/ScanSetupCode.svelte';
 import SetupScanner from '$components/SetupScanner.svelte';
+import { setLocale } from '$lib/i18n';
 import { relayStore } from '$lib/store';
 import * as updates from '$lib/updates';
 import { directSetupLink, qrPixels } from '../support/setup-qr';
@@ -86,6 +87,24 @@ describe('setup scanner trigger', () => {
     await fireEvent.click(button);
     expect(await screen.findByRole('dialog', { name: 'Scan Setup Code' })).toBeVisible();
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('explains in Chinese why a newer app cannot automatically reload the scanner', async () => {
+    await setLocale('zh-CN');
+    try {
+      stubCamera();
+      vi.spyOn(updates, 'importOrReload').mockRejectedValueOnce(new updates.AppReloadHeld('draft'));
+      const toast = vi.spyOn(relayStore, 'showToast').mockImplementation(() => {});
+      render(ScanSetupCode);
+      await fireEvent.click(screen.getByRole('button', { name: '扫描二维码' }));
+      expect(toast).toHaveBeenCalledExactlyOnceWith(
+        '新版应用已就绪，暂未自动加载。草稿尚未保存在此手机上，加载应用更新会丢弃它。准备好后，请在设置中选择「加载更新」。',
+        true,
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    } finally {
+      await setLocale('en');
+    }
   });
 });
 

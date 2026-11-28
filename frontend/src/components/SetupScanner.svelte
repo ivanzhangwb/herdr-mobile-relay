@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { decodeQR } from 'qr/decode.js';
   import AppDialog from '$components/ui/AppDialog.svelte';
   import { parseScannedSetupLink } from '$lib/setup-scan';
@@ -138,13 +139,13 @@
   });
 </script>
 
-<AppDialog id="setup-scanner" bind:open title="Scan Setup Code" description="Add a computer using its setup QR code.">
-  <video bind:this={video} hidden={Boolean(cameraError)} playsinline muted autoplay aria-label="Camera preview" style="width:100%;aspect-ratio:1;object-fit:cover;background:black"></video>
+<AppDialog id="setup-scanner" bind:open title={$t('Scan Setup Code')} description={$t('Add a computer using its setup QR code.')}>
+  <video bind:this={video} hidden={Boolean(cameraError)} playsinline muted autoplay aria-label={$t('Camera preview')} style="width:100%;aspect-ratio:1;object-fit:cover;background:black"></video>
   <p class="hint" role="status">
-    {#if !cameraError}{ready ? 'Point the camera at the QR code shown on your computer.' : 'Starting camera…'}{/if}
+    {#if !cameraError}{ready ? $t('Point the camera at the QR code shown on your computer.') : $t('Starting camera…')}{/if}
   </p>
   <p class="error" role="alert">
-    {#if cameraError}{cameraError}<br />You can still open the setup link, or add the relay in Settings.{:else}{refusal}{/if}
+    {#if cameraError}{$t(cameraError)}<br />{$t('You can still open the setup link, or add the relay in Settings.')}{:else}{$t(refusal)}{/if}
   </p>
-  <button type="button" class="button button-secondary" onclick={() => { open = false; }}>Cancel</button>
+  <button type="button" class="button button-secondary" onclick={() => { open = false; }}>{$t('Cancel')}</button>
 </AppDialog>

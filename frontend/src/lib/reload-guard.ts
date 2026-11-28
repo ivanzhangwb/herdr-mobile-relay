@@ -1,3 +1,4 @@
+import { english, type Translate } from './i18n';
 import { unsavedPromptDraft } from './prompt-drafts';
 import { terminalInputUnsettled } from './terminal-input-delivery.svelte';
 
@@ -30,8 +31,8 @@ export function reloadRisk(): ReloadRisk | null {
   return risk;
 }
 
-export function reloadRiskMessage(risk: ReloadRisk): string {
-  return risk === 'delivery'
+export function reloadRiskMessage(risk: ReloadRisk, translate: Translate = english): string {
+  return translate(risk === 'delivery'
     ? 'A send to a terminal is not confirmed yet, and loading the app update forgets it. Check the terminal before sending again.'
-    : 'A draft is not saved on this phone, and loading the app update discards it.';
+    : 'A draft is not saved on this phone, and loading the app update discards it.');
 }

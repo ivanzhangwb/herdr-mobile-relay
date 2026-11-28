@@ -1,3 +1,4 @@
+import { get } from 'svelte/store';
 import { base64UrlDecode, base64UrlEncode, type Base64UrlBytes } from './base64url';
 import {
   isAuthenticationIdentifier,
@@ -8,6 +9,7 @@ import {
   type DeviceEnrollmentResult,
   type RelayDeviceAuthentication,
 } from './device-auth';
+import { locale } from './i18n';
 import { isRecord } from './record';
 
 export const E2EE_SUBPROTOCOL = 'herdr-e2ee-v2';
@@ -196,7 +198,6 @@ export async function createE2EEClientHandshake(
   if (authSecret.byteLength !== AUTH_SECRET_BYTES) {
     throw new Error('Device authentication secrets must be 32 bytes.');
   }
-  const locale = validatedDeviceLocale(navigator.language);
   const authBinding = authenticationBinding(authentication.kind, authId, authVersion);
   const authKey = await crypto.subtle.importKey(
     'raw',
@@ -229,7 +230,7 @@ export async function createE2EEClientHandshake(
       auth_kind: authentication.kind,
       auth_id: authId,
       auth_version: authVersion,
-      locale,
+      locale: get(locale),
       nonce: base64UrlEncode(clientNonce),
       public_key: base64UrlEncode(clientPublic),
       proof: base64UrlEncode(clientProof),
@@ -311,11 +312,6 @@ function authenticationBinding(
     throw new Error('Unsupported device authentication kind.');
   }
   return encoder.encode(`herdr-e2ee-v2 auth\0${kind}\0${id}\0${version}\0`);
-}
-
-function validatedDeviceLocale(value: unknown): string {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9-]{1,32}$/u.test(value)) return 'en';
-  return value;
 }
 
 function validateAuthenticationId(value: unknown): string {

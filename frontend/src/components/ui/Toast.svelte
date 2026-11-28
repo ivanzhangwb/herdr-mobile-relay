@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { relayStore } from '$lib/store';
   const toast = relayStore.toast;
 
@@ -34,6 +35,6 @@
 
 {#if $toast}
   <div bind:this={element} popover={supportsPopover ? 'manual' : undefined} class:visible class:error={$toast.error} class="toast" role="status" aria-live="polite">
-    {$toast.message}
+    {$toast.translation ? $t($toast.translation.source, $toast.translation.values) : $toast.message}
   </div>
 {/if}

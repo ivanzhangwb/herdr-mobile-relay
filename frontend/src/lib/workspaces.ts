@@ -9,6 +9,8 @@ import {
   tabName,
 } from './agents';
 import type { Agent, RelayWorkspace, WorkspaceWorktree } from './types';
+import { get } from 'svelte/store';
+import { t, type Translate } from './i18n';
 import { pathBase } from './paths';
 
 export interface WorkspaceTab {
@@ -62,12 +64,14 @@ export interface WorkspaceGroupTree {
 export function workspaceProvenance(
   workspace: { label: string; worktree?: WorkspaceWorktree | null },
   nested = false,
+  translate = get(t),
 ): string {
   const worktree = workspace.worktree;
   if (!worktree || !worktree.repo_name) return '';
-  if (worktree.is_linked_worktree) return nested ? '' : `Worktree of ${worktree.repo_name}`;
-  if (worktree.repo_name.trim().toLowerCase() === workspace.label.trim().toLowerCase()) return '';
-  return `Repository · ${worktree.repo_name}`;
+  const name = worktree.repo_name;
+  if (worktree.is_linked_worktree) return nested ? '' : translate('Worktree of {name}', { name });
+  if (name.trim().toLowerCase() === workspace.label.trim().toLowerCase()) return '';
+  return translate('Repository · {name}', { name });
 }
 
 /**
@@ -98,13 +102,13 @@ export function workspaceIdentity(agent: Agent): string {
   return workspaceKey(agent.relay_id, identity);
 }
 
-function groupLabel(agents: Agent[]): string {
+function groupLabel(agents: Agent[], fallback: string): string {
   const projects = [...new Set(agents.map((agent) => String(agent.project || '')).filter(Boolean))];
   if (projects.length === 1) return projects[0];
   const cwdNames = [...new Set(agents.map((agent) => pathBase(String(agent.cwd || ''))).filter(Boolean))];
   if (cwdNames.length === 1) return cwdNames[0];
   const firstTab = agents.map(tabName).find(Boolean);
-  return firstTab || 'Workspace';
+  return firstTab || fallback;
 }
 
 function groupCwd(agents: Agent[]): string {
@@ -113,7 +117,12 @@ function groupCwd(agents: Agent[]): string {
   return paths.sort((left, right) => left.length - right.length || left.localeCompare(right))[0];
 }
 
-export function workspaceGroups(agents: Agent[], workspaces: RelayWorkspace[] = []): WorkspaceGroup[] {
+export function workspaceAgentName(agent: Partial<Agent>, translate: Translate, preferPaneName = false): string {
+  if (!agent.project && !agent.name && !agent.tab_label && !agent.agent) return translate('agent');
+  return preferPaneName ? homeAgentLabel(agent) : displayName(agent);
+}
+
+export function workspaceGroups(agents: Agent[], workspaces: RelayWorkspace[] = [], translate = get(t)): WorkspaceGroup[] {
   const grouped = new Map<string, { agents: Agent[]; workspace: RelayWorkspace | null }>();
   for (const workspace of workspaces) {
     const key = workspaceKey(workspace.relay_id, workspace.workspace_id);
@@ -137,7 +146,7 @@ export function workspaceGroups(agents: Agent[], workspaces: RelayWorkspace[] = 
     }
     const tabGroups = [...tabs].map(([id, tabAgents]): WorkspaceTab => ({
       id,
-      label: tabName(tabAgents[0]) || displayName(tabAgents[0]),
+      label: tabName(tabAgents[0]) || workspaceAgentName(tabAgents[0], translate),
       number: Number(tabAgents[0].tab_number) || Number.MAX_SAFE_INTEGER,
       // Herdr's visual position; tab numbers are stable identities that
       // never change when a tab moves.
@@ -154,7 +163,7 @@ export function workspaceGroups(agents: Agent[], workspaces: RelayWorkspace[] = 
       relayLabel: workspace?.relay_label || first?.relay_label || '',
       workspaceId: workspace?.workspace_id || key.slice(key.indexOf('\u0000') + 1),
       number: workspace?.number || Number.MAX_SAFE_INTEGER,
-      label: workspace?.label || groupLabel(ordered),
+      label: workspace?.label || groupLabel(ordered, translate('Workspace')),
       cwd: workspace?.cwd || groupCwd(ordered),
       host: first ? hostLabel(first) : workspace?.relay_label || '',
       agents: ordered,

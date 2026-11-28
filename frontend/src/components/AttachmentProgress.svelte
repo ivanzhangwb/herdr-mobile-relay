@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import Button from '$components/ui/Button.svelte';
   import { attachmentIssueText, type AttachmentBatchSnapshot } from '$lib/attachments';
 
@@ -23,25 +24,25 @@
   }
 </script>
 
-<section class="attachment-progress" aria-label="Attachment upload" aria-busy={snapshot.uploading}>
+<section class="attachment-progress" aria-label={$t('Attachment upload')} aria-busy={snapshot.uploading}>
   <ul>
     {#each snapshot.items as item (item.clientId)}
       <li>
         <div class="attachment-row">
           <strong title={item.name}>{item.name}</strong>
-          <span>{stateLabel(item.state)}</span>
+          <span>{$t(stateLabel(item.state))}</span>
         </div>
-        <progress max="100" value={Math.round(item.progress * 100)} aria-label={`${item.name} upload progress`}></progress>
-        {#if item.issue}<small role="alert">{attachmentIssueText(item.issue)}</small>{/if}
+        <progress max="100" value={Math.round(item.progress * 100)} aria-label={$t('{name} upload progress', { name: item.name })}></progress>
+        {#if item.issue}<small role="alert">{attachmentIssueText(item.issue, $t)}</small>{/if}
       </li>
     {/each}
   </ul>
   {#if snapshot.uploading}
-    <Button variant="secondary" size="sm" onclick={() => void oncancel()}>Cancel upload</Button>
+    <Button variant="secondary" size="sm" onclick={() => void oncancel()}>{$t('Cancel upload')}</Button>
   {:else if snapshot.items.some((item) => item.state === 'interrupted')}
     <div class="attachment-actions">
-      <Button size="sm" disabled={restartDisabled} onclick={() => void onrestart()}>Restart interrupted files</Button>
-      <Button variant="secondary" size="sm" onclick={() => void oncancel()}>Discard upload</Button>
+      <Button size="sm" disabled={restartDisabled} onclick={() => void onrestart()}>{$t('Restart interrupted files')}</Button>
+      <Button variant="secondary" size="sm" onclick={() => void oncancel()}>{$t('Discard upload')}</Button>
     </div>
   {/if}
 </section>

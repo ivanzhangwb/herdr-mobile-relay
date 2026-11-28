@@ -1,8 +1,10 @@
 import { base64Decode } from './base64url';
 import { get, writable } from 'svelte/store';
 
+import { t } from './i18n';
 import { speakableText } from './markdown';
 import { securityState } from './security';
+import { localStorageAccess } from './startup-storage';
 
 const ENABLED_KEY = 'herdr_speech_enabled';
 const LANGUAGE_KEY = 'herdr_speech_language';
@@ -32,13 +34,13 @@ export function isSpeechLanguage(code: unknown): code is string {
 }
 
 function storedLanguage(): string {
-  const stored = localStorage.getItem(LANGUAGE_KEY) || '';
+  const stored = localStorageAccess.getItem(LANGUAGE_KEY) || '';
   if (isSpeechLanguage(stored)) return stored;
   const phone = String(navigator.language || 'en').split('-')[0].toLowerCase();
   return isSpeechLanguage(phone) ? phone : 'en';
 }
 
-export const speechEnabled = writable(localStorage.getItem(ENABLED_KEY) === 'true');
+export const speechEnabled = writable(localStorageAccess.getItem(ENABLED_KEY) === 'true');
 export const speechLanguage = writable(storedLanguage());
 export const speechState = writable<SpeechState>(get(speechEnabled) ? 'idle' : 'off');
 let cancelRelaySynthesis: (() => void) | undefined;
@@ -120,7 +122,7 @@ function setRelaySource(blob: Blob): void {
 
 function mediaSessionPlaying(): void {
   if (!('mediaSession' in navigator)) return;
-  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Reading response', artist: 'Herdr Mobile Relay' });
+  navigator.mediaSession.metadata = new MediaMetadata({ title: get(t)('Reading response'), artist: 'Herdr Mobile Relay' });
   navigator.mediaSession.playbackState = 'playing';
   for (const action of ['pause', 'stop'] as MediaSessionAction[]) {
     try {
@@ -162,7 +164,7 @@ export function armSpeechKeepalive(onIssue?: (message: string) => void): void {
   setRelaySource(silentWAV());
   relayElement().play()?.catch(() => {
     if (arm !== keepaliveArm) return;
-    onIssue?.('The browser blocked background audio; reading may stop when the screen locks.');
+    onIssue?.(get(t)('The browser blocked background audio; reading may stop when the screen locks.'));
   });
 }
 
@@ -204,7 +206,8 @@ export async function toggleSpeech(
   }
   const language = get(speechLanguage);
   if (!languages.includes(language)) {
-    onIssue(`This relay has no ${speechLanguageLabel(language)} voice; install a Piper voice for it on that computer.`);
+    const translate = get(t);
+    onIssue(translate('This relay has no {language} voice; install a Piper voice for it on that computer.', { language: translate(speechLanguageLabel(language)) }));
     return;
   }
   armSpeechKeepalive(onIssue);
@@ -212,7 +215,7 @@ export async function toggleSpeech(
   if (!speakViaRelay(text, send, onIssue)) {
     releaseSpeechKeepalive();
     if (typeof source !== 'string' && !text.trim()) {
-      onIssue(failure || 'No completed agent response is available to read aloud.');
+      onIssue(failure || get(t)('No completed agent response is available to read aloud.'));
     }
   }
 }
@@ -252,7 +255,7 @@ async function playRelayChunks(
         cancelRelaySynthesis = pending.cancel;
       }
       const audio = String(result.data?.audio || '');
-      if (!audio) throw new Error('The relay returned no audio.');
+      if (!audio) throw new Error(get(t)('The relay returned no audio.'));
       const bytes = base64Decode(audio);
       await playRelayBlob(new Blob([bytes], { type: 'audio/wav' }));
       if (generation !== speakGeneration) return;
@@ -266,7 +269,7 @@ async function playRelayChunks(
     speakGeneration++;
     speechState.set('error');
     stopPlayback();
-    onIssue?.(error instanceof Error && error.message ? error.message : 'The relay could not read this aloud.');
+    onIssue?.(error instanceof Error && error.message ? error.message : get(t)('The relay could not read this aloud.'));
   }
 }
 
@@ -280,7 +283,7 @@ function playRelayBlob(blob: Blob): Promise<void> {
     // lets the loop observe the bumped generation and exit.
     element.onended = () => resolve();
     element.onpause = () => resolve();
-    element.onerror = () => reject(new Error('This phone could not play the relay audio.'));
+    element.onerror = () => reject(new Error(get(t)('This phone could not play the relay audio.')));
     element.play()?.catch(reject);
   });
 }

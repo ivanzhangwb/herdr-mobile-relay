@@ -1,4 +1,5 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { english, type Translate } from './i18n';
 import type {
   ActionReceipt,
   ActionReceiptPhase,
@@ -98,20 +99,25 @@ export function relayVersionMeta(
     Pick<RelayConnectionView, 'status' | 'protocol' | 'version'>
     & Partial<Pick<RelayConnectionView, 'releaseVersion' | 'revision'>>
   ) | null | undefined,
+  translate: Translate = english,
 ) {
   if (!connection || connection.status !== 'connected' || !connection.protocol) return null;
   if (connection.protocol < RELAY_PROTOCOL_VERSION) {
     return {
-      label: '⚠ Relay outdated — update this computer',
+      label: translate('⚠ Relay outdated — update this computer'),
       tone: 'warning' as const,
-      title: `This relay speaks protocol v${connection.protocol} but the app expects v${RELAY_PROTOCOL_VERSION}. On that computer: git pull, then restart the relay.`,
+      title: translate('This relay speaks protocol v{relay} but the app expects v{app}. On that computer: git pull, then restart the relay.', {
+        relay: connection.protocol, app: RELAY_PROTOCOL_VERSION,
+      }),
     };
   }
   if (connection.protocol > RELAY_PROTOCOL_VERSION) {
     return {
-      label: '⚠ App outdated — update the app',
+      label: translate('⚠ App outdated — update the app'),
       tone: 'warning' as const,
-      title: `This relay speaks protocol v${connection.protocol} but the app only knows v${RELAY_PROTOCOL_VERSION}. Reload the app, or redeploy it if separately hosted.`,
+      title: translate('This relay speaks protocol v{relay} but the app only knows v{app}. Reload the app, or redeploy it if separately hosted.', {
+        relay: connection.protocol, app: RELAY_PROTOCOL_VERSION,
+      }),
     };
   }
   if (!connection.version || connection.version === 'unknown') return null;
@@ -120,13 +126,13 @@ export function relayVersionMeta(
     return {
       label: `v${connection.releaseVersion} · ${shortRevision(revision)}`,
       tone: 'muted' as const,
-      title: `Relay product version and Git revision ${revision}.`,
+      title: translate('Relay product version and Git revision {revision}.', { revision }),
     };
   }
   return {
-    label: `relay ${shortRevision(revision)}`,
+    label: translate('relay {revision}', { revision: shortRevision(revision) }),
     tone: 'muted' as const,
-    title: `Relay Git revision ${revision}.`,
+    title: translate('Relay Git revision {revision}.', { revision }),
   };
 }
 

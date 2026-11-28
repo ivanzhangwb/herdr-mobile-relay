@@ -8,6 +8,7 @@ import {
   SERVICE_WORKER_URL,
 } from './config';
 import { relayProtocolError } from './protocol';
+import { localStorageAccess } from './startup-storage';
 import { pushClientId, relayStore } from './store';
 import type { DevicePushPolicy, PushTestRequest } from './push-policy';
 
@@ -49,11 +50,11 @@ export function notificationsEnabled(): boolean {
 }
 
 export function pushOptedIn(): boolean {
-  return notificationsEnabled() && localStorage.getItem(PUSH_ENABLED_KEY) !== 'false';
+  return notificationsEnabled() && localStorageAccess.getItem(PUSH_ENABLED_KEY) !== 'false';
 }
 
 export function finishedNotificationsEnabled(): boolean {
-  return localStorage.getItem(PUSH_FINISHED_KEY) === 'true';
+  return localStorageAccess.getItem(PUSH_FINISHED_KEY) === 'true';
 }
 
 function readPushPreferences(): PushPreferences {
